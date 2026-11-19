@@ -2,7 +2,7 @@ import {STORAGE_KEY,emptyState,localDate,addTask,tasksForDate,checkIn,undoEntry,
 import {STORAGE_KEY as LEGACY_KEY,BACKUP_KEY as LEGACY_BACKUP,MAX_BACKUP_BYTES,validateState as validateLegacy,DEFAULT_AVATAR} from './model.mjs';
 import {icon,companion} from './art.mjs';
 import {openCompanionPhoto,mountPhotoCrop} from './companion-photo.mjs';
-import {sceneMarkup,mountInteraction} from './growth-interactions.mjs';
+import {sceneMarkup,mountInteraction} from './three-interactions.mjs';
 import {APP_VERSION,createUpdater} from './update.mjs';
 import {createHomeCompanionSession,gardenTitle} from './home-companion.mjs';
 const CALENDAR_MIN='0001-01-01';

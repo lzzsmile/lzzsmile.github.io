@@ -17,42 +17,24 @@ const fixture=emptyState();fixture.settings.recipient='小晴 <晴天>';fixture.
 for(const kind of kinds){const task=addTask(fixture,{title:`测试 ${kind}`,schedule:'daily'});const entry=checkIn(fixture,task.id,localDate());entry.interaction=kind;}
 const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),STORAGE_KEY);
 const close=async()=>{await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#modal').open);await page.waitForTimeout(80);};
-const open=async kind=>{const id=fixture.entries.find(e=>e.interaction===kind).id;await page.locator(`[data-action="entry"][data-id="${id}"]`).first().click();await page.locator('#modal [data-action="replay"]').click();await page.locator(`[data-gi-scene="${kind}"][data-phase="intro"]`).waitFor();assert.equal(await page.locator('.gi-intro').isVisible(),true);return id;};
-const start=async()=>{await page.locator('[data-gi-action="start"]').focus();await page.keyboard.press('Enter');await page.locator('[data-phase="active"]').waitFor();};
-const finish=async(kind,swipe=false)=>{
- if(kind==='sunrise'||kind==='wind'){
-  if(swipe){const b=await page.locator('[data-gi-swipe]').boundingBox();await page.mouse.move(b.x+12,b.y+50);await page.mouse.down();await page.mouse.move(b.x+b.width-12,b.y+50,{steps:8});await page.mouse.up();}
-  else{await page.locator('[data-gi-range]').focus();await page.keyboard.press('End');}
- }
- if(kind==='highfive'){await page.locator('[data-gi-action="palm"]').focus();await page.keyboard.press('Enter');}
- if(kind==='plant')for(let i=0;i<3;i++)await page.locator('[data-gi-action="water"]').click();
- if(kind==='postcard'){await page.locator('[data-gi-action="letter"]').click();assert.equal(await page.locator('.gi-dedication').textContent(),fixture.settings.dedication);assert.match(await page.locator('.gi-letter').textContent(),/小晴 <晴天>/);if(page.viewportSize().width===390)await page.screenshot({path:shots+'/postcard-open.png'});await page.locator('[data-gi-action="keep"]').click();}
- if(kind==='rhythm')for(let i=0;i<3;i++){assert.equal(await page.locator(`[data-beat="${i}"]`).isDisabled(),false);await page.keyboard.press('Enter');}
- await page.locator('[data-phase="done"]').waitFor();await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).entries.some(e=>e.completedAt),STORAGE_KEY);
-};
+
+const open=async kind=>{const id=fixture.entries.find(e=>e.interaction===kind).id;await page.locator(`[data-action="entry"][data-id="${id}"]`).first().click();await page.locator('#modal [data-action="replay"]').click();await page.locator(`[data-three-kind="${kind}"]`).waitFor();await page.waitForFunction(()=>!document.querySelector('[data-celebrate]').disabled);assert.equal(await page.locator('.three-viewport canvas').count(),1,'WebGL scene must initialize, not fallback');return id;};
 try{
  await mkdir(shots,{recursive:true});await page.goto(base);
- fixture.settings.avatar=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#e9b77d';x.fillRect(0,0,64,64);x.fillStyle='#476347';x.fillRect(15,17,8,8);x.fillRect(42,17,8,8);x.fillRect(25,43,20,5);return {type:'photo',dataUrl:c.toDataURL('image/jpeg')};});
- await page.evaluate(({s,k})=>{localStorage.clear();localStorage.setItem(k,JSON.stringify(s));},{s:fixture,k:STORAGE_KEY});await page.goto(base+'#journey?date='+localDate());await page.reload();
- for(const width of [320,375,390,430]){
+ await page.evaluate(({s,k})=>{localStorage.clear();localStorage.setItem(k,JSON.stringify(s));},{s:fixture,k:STORAGE_KEY});
+ await page.goto(base+'#journey?date='+localDate());await page.reload();
+ for(const width of [320,390,1024]){
   await page.setViewportSize({width,height:844});
   for(const kind of kinds){
-   const id=await open(kind);
-   assert.equal(await page.locator('.gi-companion img').evaluate(img=>img.complete&&img.naturalWidth>0),true);
-   if(width===390)await page.screenshot({path:`${shots}/${kind}-intro.png`});
-   // Closing without finishing must preserve the saved step and restart intro.
-   await start();await close();assert.equal((await read()).entries.length,6);await open(kind);await start();
-   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-   const bounds=await page.locator('.gi-world').boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=width+1,`${kind} scene overflow at ${width}`);
-   const controls=await page.locator('.gi-activity button:visible,.gi-activity input:visible').all();for(const control of controls){const b=await control.boundingBox();assert(b.x>=bounds.x-1&&b.x+b.width<=bounds.x+bounds.width+1,`${kind} control overflow at ${width}`);}
-   if(width===390)await page.screenshot({path:`${shots}/${kind}-active.png`});
-   await finish(kind,kind==='wind'&&width===430);
-   await page.waitForFunction(({k,id})=>JSON.parse(localStorage.getItem(k)).entries.find(e=>e.id===id).completedAt,{k:STORAGE_KEY,id});
-   const before=(await read()).entries.find(e=>e.id===id).completedAt;
-   await page.locator('.gi-scene').evaluate(root=>{for(let i=0;i<15;i++)root.querySelectorAll('[data-gi-action]').forEach(b=>b.click());});
-   assert.equal((await read()).entries.find(e=>e.id===id).completedAt,before);assert.equal((await read()).entries.length,6);
-   if(width===390)await page.screenshot({path:`${shots}/${kind}-done.png`});
-   await close();count++;console.log(`PASS ${width}px ${kind}: intro/reopen/keyboard or touch/completion once/photo/no overflow`);
+   const id=await open(kind);const b=await page.locator('.three-viewport canvas').boundingBox();
+   assert(b.width>0&&b.height>0);assert(b.x>=0&&b.x+b.width<=width+1);
+   await page.mouse.move(b.x+b.width*.4,b.y+b.height*.5);await page.mouse.down();await page.mouse.move(b.x+b.width*.6,b.y+b.height*.6,{steps:8});await page.mouse.up();await page.mouse.wheel(0,-100);
+   await page.locator('[data-reset]').click();await close();assert.equal((await read()).entries.length,6);
+   await open(kind);await page.locator('[data-celebrate]').focus();await page.keyboard.press('Enter');
+   await page.waitForFunction(({k,id})=>Boolean(JSON.parse(localStorage.getItem(k)).entries.find(e=>e.id===id).completedAt),{k:STORAGE_KEY,id});
+   assert.equal(await page.locator('[data-celebrate]').isDisabled(),true);
+   if(width===390)await page.screenshot({path:shots+'/'+kind+'-3d.png'});
+   await close();assert.equal(await page.locator('.three-viewport canvas').count(),0);count++;
   }
  }
  assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:count,errors,screenshots:shots}));
