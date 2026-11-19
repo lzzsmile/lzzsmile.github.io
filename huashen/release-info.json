@@ -1,0 +1,14 @@
+{
+  "name": "化身 · 口袋特效相机",
+  "version": "1.0.1",
+  "created": "2026-11-19",
+  "automatedTests": {
+    "passed": 45,
+    "failed": 0
+  },
+  "deployment": "static GitHub Pages root or project subdirectory",
+  "build": "6217beaaf860",
+  "verification": "docs/VERIFICATION.md",
+  "source": "source/",
+  "exampleCharacter": "examples/coral-bot.zip"
+}

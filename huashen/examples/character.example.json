@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "id": "coral-bot",
+  "name": "绯绯",
+  "subtitle": "导入的珊瑚机器人",
+  "headNode": "Head",
+  "faceSlots": {
+    "leftEye": {
+      "position": [
+        -0.37,
+        0.18,
+        0.711
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "width": 0.58,
+      "height": 0.6
+    },
+    "rightEye": {
+      "position": [
+        0.37,
+        0.18,
+        0.711
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "width": 0.58,
+      "height": 0.6
+    },
+    "mouth": {
+      "position": [
+        0,
+        -0.31,
+        0.711
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "width": 0.72,
+      "height": 0.39
+    }
+  },
+  "hideMeshes": [],
+  "animations": {
+    "idle": "Idle",
+    "wave": "Wave"
+  }
+}

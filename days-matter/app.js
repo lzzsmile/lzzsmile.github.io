@@ -1,4 +1,4 @@
-import {normalizeEvent,nextOccurrence,listOccurrences,makeICS,validateBackup,createBackup,todayISO,addDays,solarToLunar,lunarToSolar,formatLunar,MAX_EVENTS,MAX_BACKUP_BYTES} from './calendar.js?v=1.4.0';
+import {normalizeEvent,nextOccurrence,listOccurrences,makeICS,validateBackup,createBackup,todayISO,addDays,solarToLunar,lunarToSolar,formatLunar,MAX_EVENTS,MAX_BACKUP_BYTES} from './calendar.js?v=1.4.1';
 const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Separate local records by deployment path; this is namespacing, not authentication.

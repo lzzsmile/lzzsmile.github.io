@@ -17,10 +17,6 @@ export function initializeUpdates({win=window,doc=document,nav=navigator,fetcher
   const interval=win.setInterval(()=>check(),300000);
   let ready=Promise.resolve(null);
   if('serviceWorker' in nav){nav.serviceWorker.addEventListener('controllerchange',()=>{askWorker();check();});nav.serviceWorker.addEventListener('message',e=>{if(e.data?.type==='APP_VERSION')offer(e.data.version);});ready=nav.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(reg=>{registration=reg;const watch=worker=>{worker?.addEventListener('statechange',()=>{if(worker.state==='activated'){askWorker();check();}});};watch(reg.installing);reg.addEventListener('updatefound',()=>watch(reg.installing));askWorker();return reg;}).catch(()=>{setStatus('离线缓存暂不可用，联网使用和已保存的数据不受影响。');return null;});}
-  // The deployed root sw.js retires itself. Keep this exact-path check narrow.
-  if(new URL(win.location.href).pathname.startsWith('/days-matter/')&&nav.serviceWorker?.getRegistrations){
-    nav.serviceWorker.getRegistrations().then(regs=>Promise.all(regs.filter(reg=>new URL(reg.scope).pathname==='/'&&[reg.active,reg.waiting,reg.installing].some(worker=>worker&&new URL(worker.scriptURL).pathname==='/sw.js')).map(reg=>reg.update().catch(()=>{})))).catch(()=>{});
-  }
   // A cache-busting entry URL remains the same origin and uses the same local data.
   try{const clean=new URL(win.location.href);if(clean.searchParams.has('__update')){clean.searchParams.delete('__update');win.history.replaceState(null,'',clean.href);}}catch{}
   ready.then(()=>check());

@@ -17,5 +17,4 @@ for(const path of ['index.html','app.js','sw.js']){
 }
 write('release.json',JSON.stringify({version:next,date:new Date().toISOString().slice(0,10)})+'\n');
 const pkg=JSON.parse(readFileSync(new URL('package.json',repo),'utf8'));pkg.version=next;writeFileSync(new URL('package.json',repo),JSON.stringify(pkg,null,2)+'\n');
-writeFileSync(new URL('release.json',repo),read('release.json')); // Old open tabs can discover the new release.
 console.log(`Prepared ${next}. Run npm test, then upload all changed files together.`);

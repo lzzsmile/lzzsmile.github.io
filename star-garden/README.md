@@ -123,7 +123,7 @@ node tests/star-garden-growth-update.browser.mjs
 
 最后一个测试需要本机 Git 存在历史提交 `d932be3`（实际旧版 0.4.2）；可用 `GARDEN_LEGACY_REF` 指定等价基准。它从旧版 worker 自身的资源清单加载历史文件。
 
-0.4.x 的 `star-garden-focus/customization/experience/update.browser.mjs` 脚本是旧界面的历史回归，不代表 0.5 的界面验证。新版请运行上面的 growth 与 calendar 浏览器脚本。旧模型/裁剪/更新模块的 Node 回归仍纳入 `npm test`。
+0.4.x 的旧界面及其专用回归脚本已清理。当前界面请运行上面的浏览器脚本；旧数据模型、八种旧结局的备份兼容性、裁剪和更新模块的 Node 回归仍纳入 `npm test`。
 
 ## 发布和限制
 

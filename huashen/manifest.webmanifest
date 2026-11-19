@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "化身 · 口袋特效相机",
+  "short_name": "化身",
+  "description": "轻量 3D 角色、真人五官与本地实时变声。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "zh-CN",
+  "background_color": "#151a20",
+  "theme_color": "#151a20",
+  "icons": [
+    {"src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

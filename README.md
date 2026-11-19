@@ -1,12 +1,20 @@
 # GitHub Pages 多应用站点
 
-念念 · Days Matter 当前版本为 1.4.0，使用独立 `/days-matter/` 目录。中文、纯静态、零运行时依赖，不需要构建或开发者签名。仅更新本机文件，未提交、推送或发布。
+本站包含三个独立应用：
+
+- [念念 · Days Matter](https://lzzsmile.github.io/days-matter/)
+- [星愿花园 · Star Garden](https://lzzsmile.github.io/star-garden/)
+- [化身 · 口袋特效相机](https://lzzsmile.github.io/huashen/)
+
+化身 1.0.1 的编译版本、源码、模型、示例和许可证位于 `huashen/`，发布时直接使用该目录，无需额外构建。开发说明见 [huashen/README.md](huashen/README.md)；重新构建后的 `huashen/source/dist/` 内容应更新到 `huashen/`，保留仓库根目录供三个应用共同发布。
+
+念念 · Days Matter 当前版本为 1.4.1，使用独立 `/days-matter/` 目录。中文、纯静态、零运行时依赖，不需要构建或开发者签名。
 
 ## 1.4.0：独立应用地址与安全迁移
 
 - Days Matter：发布后访问 `https://lzzsmile.github.io/days-matter/`。
-- 星愿花园：`https://lzzsmile.github.io/star-garden/`，本次没有修改它的文件、数据格式或缓存。
-- `/` 和 `/index.html` 目前只有简短迁址提示，不自动跳转，也没有实现导航页。以后可以直接替换根 `index.html` 为导航页。
+- 星愿花园：`https://lzzsmile.github.io/star-garden/`，使用自己的资源、数据格式和缓存。
+- `/` 和 `/index.html` 显示简短的欢迎页。三个应用各有独立入口。
 - Days Matter 的页面、脚本、图标、manifest、release.json 和 service worker 全在 `days-matter/`。新安装的 PWA 标识、启动网址和作用域都在这个目录；新应用不会拦截根网址或星愿花园。
 - 日子仍按路径使用独立的 localStorage 键。旧键 `niannian.days.v1:/` 不删除，新键为 `niannian.days.v1:/days-matter/`。**加载页面不会自动写入或覆盖日子。**
 - 在原来保存日子的同一浏览器打开新地址，点击「查看旧版记录」，核对预览并先下载原始备份，再「确认复制到新网址」。仅当新键不存在时允许复制；即使新键已有空列表或损坏内容，也不覆盖、不合并。
@@ -14,11 +22,9 @@
 - 新地址已经使用过、源记录损坏、存储权限/空间不足或浏览器不支持安全跨窗口锁时，自动复制不会继续。先保存原始备份，再决定是否通过现有 JSON 导入流程恢复；普通 JSON 导入仍为显式替换，不是合并。
 - Safari 与旧主屏幕 App 可能有不同存储空间。先在原浏览器或原主屏幕 App 导出备份，核对迁移成功后再添加新地址到主屏幕；不要先清除网站数据或卸载旧图标。未在实体 iPhone 验证迁移。
 
-### 根 service worker 的收尾
+### 1.4.1：清理旧根目录应用
 
-根 `sw.js` 是旧 Days Matter worker 的退役脚本，更新后只注销自己，不注册新根 worker、不接管页面、不清理用户存储或任何缓存。**以后做根导航页时也请暂时保留这个文件。** 根提示页和新应用会请求已有根注册检查更新。离线老设备在重新联网更新前仍可能显示旧缓存页面，这是浏览器缓存行为，不是新站的兼容跳转。
-
-根目录旧版 `app.js`、`calendar.js`、`updater.js`、`style.css`、`icons/` 和 `manifest.webmanifest` 暂时原样留存，让已经打开的旧页面可以完成备份；它们不是新应用入口，不再作为新版本的维护位置。旧根静态缓存也刻意不删除，以免破坏尚未迁移的离线页面。新应用只更新自己的 `/days-matter/` 缓存。
+旧根目录应用资源、`release.json` 和退役用 `sw.js` 已删除，根占位页和新应用不再请求更新旧根 worker。Days Matter 只维护 `days-matter/` 下的资源；应用内读取旧记录与 JSON 备份的功能仍保留，清理仓库文件不会删除浏览器里的记录。
 
 ## 1.3.0：更多重复方式
 
@@ -41,8 +47,8 @@
 ## 发布目录
 
 1. GitHub Pages 继续从现有分支的仓库根目录发布；不要把发布目录改成 `days-matter/`，否则星愿花园等其他应用会消失。
-2. 本机仓库目录为 `/Users/lzzsmile/Github/lzzsmile.github.io`。检查 `git status` 后由你自行提交、推送并发布所有相关文件；本次没有代为提交或发布。
-3. `.nojekyll`、`assets/`、`backup/`、原域名和仓库配置保持不变。本次开始时 `star-garden/` 已为未跟踪目录，发布时请根据你的计划一起纳入。
+2. 检查 `git status`，提交相关文件并推送到 Pages 的发布分支。
+3. 保留 `.nojekyll`，`days-matter/`、`star-garden/` 和 `huashen/` 三个应用目录一起发布。旧个人主页的 `assets/`、`backup/` 和根 `favicon.ico` 已清理；各应用使用自己目录内的资源。
 4. 今后每个新应用放在单独目录，例如 `/another-app/`，使用自己的 manifest、service worker 作用域和存储前缀。路径区分不是安全隔离，同一来源的脚本仍能访问彼此的本地存储。
 5. 默认使用带尾斜杠的目录网址 `/days-matter/`；GitHub Pages 通常会把 `/days-matter` 规范化为该目录网址。本机 HTTP 测试已验证这一行为，线上发布结果尚待发布后验证。
 
@@ -91,11 +97,11 @@ GitHub 官方说明：
 修改网页代码后，建议用 Node.js 20 或更新版本运行：
 
 ```sh
-node tools/bump-version.mjs 1.4.1
+node tools/bump-version.mjs 1.4.2
 npm test
 ```
 
-版本号必须比当前版本大。工具会同步更新 `days-matter/` 下的 HTML、release.json、service worker、资源版本地址与根 package.json；根 release.json 也会更新，让仍打开的旧标签页知道有新版本。根占位页和旧资源不再作为应用源文件更新。上传全部改变的文件到同一仓库、同一路径，等待 GitHub Pages 部署完成。
+版本号必须比当前版本大。工具会同步更新 `days-matter/` 下的 HTML、release.json、service worker、资源版本地址与根 package.json，不再生成根 release.json。上传全部改变的文件到同一仓库、同一路径，等待 GitHub Pages 部署完成。
 
 设置 → 检查更新 → 更新到新版本。更新不会清除日子，也不会在编辑中强制刷新。浏览器恢复前台会检查更新，但仍可能受平台/CDN发布延迟影响；稍后再检查即可。不要以清除网站数据、卸载主屏幕 App 的方式解决更新问题。
 
@@ -104,10 +110,11 @@ npm test
 ## 文件与测试
 
 - `days-matter/`：Days Matter 的 HTML、JS、CSS、Manifest、图标和离线缓存。
-- 根 `index.html`：无自动跳转的临时迁址提示；根 `sw.js`：旧 worker 退役。
-- `star-garden/`、`assets/` 和 `backup/`：用户原内容，本次保持原样。
+- 根 `index.html` 显示欢迎页。
+- `star-garden/`：星愿花园的页面、脚本、样式、图标和离线缓存，说明见该目录的 `README.md`。
+- `huashen/`：化身 1.0.1 的静态发布文件；`source/` 子目录保留完整源码和独立开发依赖。
 - `tests/`：Node.js 自动测试，不依赖原仓库或 Git 历史。
 - `tools/bump-version.mjs`：版本与缓存更新工具。
 - `VALIDATION.md`：本次验证范围与明确限制。
 
-农历数据来自 lunar-javascript 1.7.7；MIT 版权与许可声明保留在 `calendar.js` 中。应用文件不含发布凭证、账号密码或个人记录；现有仓库配置保持不变。
+农历数据来自 lunar-javascript 1.7.7；MIT 版权与许可声明保留在 `days-matter/calendar.js` 中。应用文件不含发布凭证、账号密码或个人记录；现有仓库配置保持不变。
