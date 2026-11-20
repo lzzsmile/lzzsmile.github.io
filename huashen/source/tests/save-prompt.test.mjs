@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { extensionForMime } from '../src/engine/storage.ts';
 
 // Execute the app's handlers, rather than reimplementing the save flow in the test.
@@ -129,6 +131,31 @@ test('the save prompt waits for recording and camera shutdown to unlock the UI',
   const cleanup = h.effect('const showPrompt');
   assert.equal(opened.length, 1);
   cleanup();
+});
+
+test('both the finished recording and the library render a playable preview and a file fallback', async () => {
+  const h = harness();
+  const dialog = app.body.statements.find(ts.isReturnStatement).expression.children.find(node =>
+    ts.isJsxExpression(node) && node.expression?.left?.getText(file) === 'selectedClip').expression;
+  const js = ts.transpileModule(dialog.getText(file), {
+    fileName: 'preview.tsx', compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
+  }).outputText;
+  Object.assign(h.context, { React, Icon: () => null, formatBytes: String, formatTime: String });
+  const selected = { ...clip(), thumbnail: 'data:image/jpeg;base64,AA==' };
+  await h.context.openClip(selected);
+  for (const recordingClips of [[selected], []]) {
+    h.context.recordingClips = recordingClips;
+    const html = renderToStaticMarkup(vm.runInContext(js, h.context));
+    const video = html.match(/<video\b[^>]*>/)?.[0];
+    assert.ok(video, 'the selected clip must have a player in either entry point');
+    assert.ok(video.includes(`src="${h.context.clipURL}"`));
+    assert.ok(video.includes(`poster="${selected.thumbnail}"`));
+    assert.match(video, /\bcontrols\b/);
+    assert.match(video, /\bplaysInline\b/i);
+    assert.doesNotMatch(video, /\b(?:autoplay|muted)\b/i);
+    assert.match(html, /存储视频/);
+    assert.match(html, /存储到文件/);
+  }
 });
 
 test('opening another clip or closing the prompt invalidates an older pending file read', async () => {

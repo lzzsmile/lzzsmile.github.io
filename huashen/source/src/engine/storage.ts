@@ -7,7 +7,8 @@ const DATABASE_VERSION = 1;
 const activeClipIds = new Set<string>();
 let databasePromise: Promise<IDBDatabase> | undefined;
 
-interface ChunkRow { clipId: string; index: number; blob: Blob }
+// Keep the field name: older releases pass row.blob directly to the Blob constructor.
+interface ChunkRow { clipId: string; index: number; blob: Blob | ArrayBuffer; mimeType?: string }
 
 export class ClipStorageError extends Error {
   readonly kind: 'quota' | 'unavailable' | 'missing' | 'corrupt';
@@ -114,6 +115,8 @@ export async function createClip(info: RecordingInfo, mimeType: string, segment 
 export async function appendChunk(id: string, index: number, blob: Blob): Promise<void> {
   if (!blob.size) return;
   try {
+    // Ephemeral WebKit stores can reject Blob values. Read this one chunk before opening the transaction.
+    const bytes = await blob.arrayBuffer();
     const db = await database();
     const transaction = db.transaction(['clips', 'chunks'], 'readwrite');
     const done = transactionResult(transaction);
@@ -133,8 +136,8 @@ export async function appendChunk(id: string, index: number, blob: Blob): Promis
           transaction.abort();
           return;
         }
-        transaction.objectStore('chunks').add({ clipId: id, index, blob } satisfies ChunkRow);
-        clips.put({ ...clip, chunkCount: index + 1, size: clip.size + blob.size, updatedAt: Date.now() });
+        transaction.objectStore('chunks').add({ clipId: id, index, blob: bytes, mimeType: blob.type } satisfies ChunkRow);
+        clips.put({ ...clip, chunkCount: index + 1, size: clip.size + bytes.byteLength, updatedAt: Date.now() });
       } catch (error) {
         applicationError = storageError(error);
         transaction.abort();
@@ -191,18 +194,40 @@ export async function getClipBlob(id: string): Promise<Blob> {
     const db = await database();
     const transaction = db.transaction(['clips', 'chunks'], 'readonly');
     const done = transactionResult(transaction);
-    const [clip, chunks] = await Promise.all([
+    const parts: Blob[] = [];
+    let hasGap = false;
+    // Equal index keys are visited in primary-key [clipId, index] order. Wrap each buffer
+    // as it arrives so getAll() never materializes a second full movie of buffers in JS.
+    const cursor = transaction.objectStore('chunks').index('clipId').openCursor(IDBKeyRange.only(id));
+    cursor.onsuccess = () => {
+      const entry = cursor.result;
+      if (!entry) return;
+      const row: ChunkRow = entry.value;
+      if (row.index !== parts.length) hasGap = true;
+      parts.push(row.blob instanceof Blob ? row.blob : new Blob([row.blob], { type: row.mimeType }));
+      entry.continue();
+    };
+    const [clip] = await Promise.all([
       requestResult(transaction.objectStore('clips').get(id) as IDBRequest<ClipRecord | undefined>),
-      requestResult(transaction.objectStore('chunks').index('clipId').getAll(IDBKeyRange.only(id)) as IDBRequest<ChunkRow[]>),
       done,
     ]);
     if (!clip) throw new ClipStorageError('找不到这段录像。', 'missing');
-    if (!chunks.length) throw new ClipStorageError('这段录像没有可导出的数据。', 'missing');
-    chunks.sort((a, b) => a.index - b.index);
-    if (chunks.length !== clip.chunkCount || chunks.some((row, index) => row.index !== index)) {
+    if (!parts.length) throw new ClipStorageError('这段录像没有可导出的数据。', 'missing');
+    if (hasGap || parts.length !== clip.chunkCount) {
       throw new ClipStorageError('这段录像的数据不完整，无法生成文件。', 'corrupt');
     }
-    return new Blob(chunks.map(row => row.blob), { type: clip.mimeType || chunks[0].blob.type || 'video/webm' });
+    const recordedType = parts.find(part => part.type.startsWith('video/'))?.type;
+    if (recordedType) return new Blob(parts, { type: recordedType });
+    // Older records can carry the requested MIME, or none. Inspect only the container header.
+    const data = new Blob(parts, { type: clip.mimeType || 'video/webm' });
+    const header = new DataView(await data.slice(0, 8).arrayBuffer());
+    if (header.byteLength >= 8 && header.getUint32(4) === 0x66747970 && !data.type.startsWith('video/mp4')) { // ftyp
+      return data.slice(0, data.size, 'video/mp4');
+    }
+    if (header.byteLength >= 4 && header.getUint32(0) === 0x1a45dfa3 && data.type.startsWith('video/mp4')) { // EBML
+      return data.slice(0, data.size, 'video/webm');
+    }
+    return data;
   } catch (error) { throw storageError(error); }
 }
 

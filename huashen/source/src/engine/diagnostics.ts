@@ -1,8 +1,8 @@
 import { VoiceEngine } from './audio';
 import { FaceTracker } from './tracker';
-import { ClipRecorder } from './recorder';
+import { ClipRecorder, RECORDING_PROFILES } from './recorder';
 import { deleteClip, getClipBlob, listClips } from './storage';
-import type { ClipRecord } from '../types';
+import type { ClipRecord, Quality } from '../types';
 
 function withTimeout<T>(task: Promise<T>, milliseconds: number, message: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -11,8 +11,8 @@ function withTimeout<T>(task: Promise<T>, milliseconds: number, message: string)
   });
 }
 
-/** Verify a decoded frame, not just a parseable container header. Playback stays muted. */
-async function validatePlayback(blob: Blob): Promise<void> {
+/** Decode the exported clip through to the end without playing the test tone aloud. */
+async function validatePlayback(blob: Blob, width: number, height: number): Promise<void> {
   const url = URL.createObjectURL(blob);
   const video = document.createElement('video');
   video.muted = true;
@@ -32,24 +32,27 @@ async function validatePlayback(blob: Blob): Promise<void> {
         clearTimeout(timeout);
         error ? reject(error) : resolve();
       };
-      const timeout = setTimeout(() => finish(new Error('录像回放验证超时，请保持页面在前台后重试。')), 7000);
+      let decodedFrame = false;
+      const timeout = setTimeout(() => finish(new Error('测试录像未能播到结尾，请保持页面在前台后重试。')), 10000);
       const checkFrame = () => {
-        if (video.videoWidth !== 360 || video.videoHeight !== 640) finish(new Error('录像画面尺寸不符。'));
+        if (video.videoWidth !== width || video.videoHeight !== height) finish(new Error('录像画面尺寸与所选画质不符。'));
         else if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) finish(new Error('浏览器未能解码录像画面。'));
-        else finish();
+        else decodedFrame = true;
       };
       video.onerror = () => finish(new Error('浏览器无法解码刚录制的视频。'));
+      video.onended = () => finish(decodedFrame && video.currentTime > 0 ? undefined : new Error('测试录像没有可播放的画面。'));
       if (typeof video.requestVideoFrameCallback === 'function') {
         frameCallback = video.requestVideoFrameCallback(checkFrame);
       } else video.onloadeddata = checkFrame;
       video.src = url;
       video.load();
-      void video.play().catch(() => finish(new Error('浏览器未允许测试录像回放，请保持页面在前台后重试。')));
+      void video.play().catch(error => finish(error));
     });
   } finally {
     if (frameCallback !== undefined) video.cancelVideoFrameCallback(frameCallback);
     video.onloadeddata = null;
     video.onerror = null;
+    video.onended = null;
     video.pause();
     video.removeAttribute('src');
     video.load();
@@ -58,7 +61,7 @@ async function validatePlayback(blob: Blob): Promise<void> {
   }
 }
 
-export async function runDiagnostics(report: (line: string) => void): Promise<void> {
+export async function runDiagnostics(report: (line: string) => void, quality: Quality): Promise<void> {
   let context: AudioContext | null = null;
   let oscillator: OscillatorNode | null = null;
   let testInput: MediaStream | null = null;
@@ -111,10 +114,12 @@ export async function runDiagnostics(report: (line: string) => void): Promise<vo
     report('实时变声模块已启动（使用合成测试音）');
 
     const canvas = document.createElement('canvas');
-    canvas.width = 360;
-    canvas.height = 640;
+    const { width, height, videoBitsPerSecond } = RECORDING_PROFILES[quality];
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('无法创建测试画面。');
+    ctx.scale(width / 360, height / 640);
     const paint = () => {
       const t = performance.now();
       ctx.fillStyle = '#253b38'; ctx.fillRect(0, 0, 360, 640);
@@ -123,14 +128,15 @@ export async function runDiagnostics(report: (line: string) => void): Promise<vo
       frame = requestAnimationFrame(paint);
     };
     paint();
-    stream = canvas.captureStream(24);
+    stream = canvas.captureStream(30);
     if (!stream.getVideoTracks().some(track => track.readyState === 'live')) throw new Error('测试画面的采集轨道不可用。');
     recorder = new ClipRecorder({
       onClipSaved: clip => { saved = clip; },
       onError: error => { failure ??= error; report('录像错误：' + error.message); },
     });
-    await recorder.start(stream, audio, { character: '设备自检', voice: '合成测试音', width: 360, height: 640 }, {
-      segmentMinutes: 0, videoBitsPerSecond: 500000,
+    report('正在测试所选画质 ' + width + ' × ' + height);
+    await recorder.start(stream, audio, { character: '设备自检', voice: '合成测试音', width, height }, {
+      segmentMinutes: 0, videoBitsPerSecond,
     });
     await new Promise(resolve => setTimeout(resolve, 2000));
     if (failure) throw failure;
@@ -144,9 +150,9 @@ export async function runDiagnostics(report: (line: string) => void): Promise<vo
     if (clip.status !== 'ready' || clip.error) throw new Error(clip.error || '测试录像未完整保存。');
     const blob = await getClipBlob(clip.id);
     if (blob.size < 1000) throw new Error('录像文件为空。');
-    report('音频处理收到有效信号，录像已保存：' + Math.round(blob.size / 1024) + ' KB');
-    await validatePlayback(blob);
-    report('录像已解码出画面，尺寸与格式正常（静音验证）');
+    report('音频处理收到有效信号，已生成 ' + clip.mimeType + '，' + Math.round(blob.size / 1024) + ' KB');
+    await validatePlayback(blob, width, height);
+    report('导出文件尺寸正确，已静音播放到结尾');
     const clips = await listClips();
     if (!clips.some(c => c.id === clip.id && c.status === 'ready' && !c.error)) throw new Error('本地作品读取失败。');
     await deleteClip(clip.id);

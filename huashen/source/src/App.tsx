@@ -3,14 +3,14 @@ import { CharacterScene } from './engine/scene';
 import { FaceTracker } from './engine/tracker';
 import { FramePresenter } from './engine/presenter';
 import { VoiceEngine, VOICE_PRESETS } from './engine/audio';
-import { ClipRecorder } from './engine/recorder';
+import { ClipRecorder, RECORDING_PROFILES } from './engine/recorder';
 import { deleteClip, estimateStorage, extensionForMime, getClipBlob, listClips, recoverInterruptedClips } from './engine/storage';
 import { runDiagnostics } from './engine/diagnostics';
 import { importCharacterPack, loadCharacterPacks, deleteCharacterPack, type CharacterPack } from './engine/character-packs';
 import { Icon } from './icons';
 import type { CharacterId, ClipRecord, FaceTuning, Quality, RecordingProgress, SceneId, VoiceId } from './types';
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const ROLE_LIST: { id: CharacterId; name: string; tag: string; color: string; symbol: string }[] = [
   { id: 'hamster', name: '西装仓鼠', tag: '一本正经的可爱', color: '#f1c08c', symbol: '🐹' },
   { id: 'cat', name: '奶油猫咪', tag: '今天也很松弛', color: '#e7c8aa', symbol: '🐱' },
@@ -229,8 +229,8 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem('morph-preferences-v1', JSON.stringify(prefs)); } catch { /* storage denied; recording storage has its own errors */ }
     sceneRef.current?.setSettings({ character: prefs.character, scene: prefs.scene, tuning: { ...DEFAULT_TUNING, ...prefs.tunings[prefs.character] }, followHead: prefs.followHead, zoom: prefs.zoom });
-    const width = prefs.quality === '1080p' ? 1080 : 720;
-    sceneRef.current?.resize(width, width * 16 / 9);
+    const { width, height } = RECORDING_PROFILES[prefs.quality];
+    sceneRef.current?.resize(width, height);
     audioRef.current?.setSettings({ preset: prefs.voice, intensity: prefs.intensity, monitor, syncOffsetMs: Math.max(0, prefs.sync) });
   }, [prefs, monitor]);
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 5000); return () => clearTimeout(id); }, [toast]);
@@ -279,7 +279,8 @@ export default function App() {
       }
       setThumbs(images);
       scene.setSettings({ character: p.character, scene: p.scene });
-      const w = p.quality === '1080p' ? 1080 : 720; scene.resize(w, w * 16 / 9);
+      const { width, height } = RECORDING_PROFILES[p.quality];
+      scene.resize(width, height);
     } catch (e) { setError('3D 画面初始化失败，请使用支持 WebGL 的 Safari：' + messageOf(e)); return; }
     let presenter: FramePresenter;
     try { presenter = new FramePresenter(outputRef.current); presenterRef.current = presenter; setRendererReady(true); }
@@ -563,7 +564,7 @@ export default function App() {
       await recorder.start(capture, processed, {
         character: role.name, voice: VOICE_PRESETS[prefs.voice].name, width: canvas.width, height: canvas.height,
         thumbnail: thumbnailCanvas.toDataURL('image/jpeg', 0.75),
-      }, { segmentMinutes: p.segment, videoBitsPerSecond: p.quality === '1080p' ? 5500000 : 2800000 });
+      }, { segmentMinutes: p.segment, videoBitsPerSecond: RECORDING_PROFILES[p.quality].videoBitsPerSecond });
       if (!current()) {
         if (captureRef.current === capture && recorder.busy) await recorder.stop();
         return;
@@ -679,13 +680,14 @@ export default function App() {
     try {
       const { file } = prepared;
       if (share) {
-        if (!navigator.share || !navigator.canShare?.({ files: [file] })) {
-          setClipError('当前浏览器无法分享这个视频，请使用“存储文件”保留副本。'); return;
+        const shareData = { files: [file] };
+        if (!navigator.share || !navigator.canShare?.(shareData)) {
+          setClipError('当前浏览器无法分享这个视频。请点「存储到文件」下载副本。'); return;
         }
         shareInFlight.current = true; setClipSharing(true);
         // No await precedes this call: Safari requires the original button gesture.
-        await navigator.share({ files: [file], title: clip.title });
-        if (token === clipGeneration.current) setClipExportMessage('分享操作已结束。请到相册确认视频已保存；浏览器中的作品仍然保留。');
+        await navigator.share(shareData);
+        if (token === clipGeneration.current) setClipExportMessage('分享操作已结束，请到相册或「文件」确认保存结果。');
       } else {
         const url = URL.createObjectURL(file); const a = document.createElement('a');
         a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
@@ -720,7 +722,7 @@ export default function App() {
   function startDiagnostics() {
     if (diagnosticRunningRef.current || liveRef.current || inputRef.current || cameraOpening.current !== null || cameraStopPromise.current) return;
     diagnosticRunningRef.current = true; setDiagnosticLines([]); setDiagnosticRunning(true);
-    void runDiagnostics(line => setDiagnosticLines(lines => [...lines, line]))
+    void runDiagnostics(line => setDiagnosticLines(lines => [...lines, line]), prefs.quality)
       .catch(e => setDiagnosticLines(lines => [...lines, '未通过：' + messageOf(e)]))
       .finally(() => { diagnosticRunningRef.current = false; setDiagnosticRunning(false); });
   }
@@ -854,20 +856,17 @@ export default function App() {
       </>}
     </section></div>}
 
-    {selectedClip && <div className="modal-backdrop" onClick={closeClip}><section className="modal playback-modal" role="dialog" aria-modal="true" aria-label={recordingClips.length ? '录制完成，保存到相册' : '作品预览'} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closeClip(); } }}>
-      <div className="modal-heading"><h2>{recordingClips.length ? '录好了，记得存到相册' : selectedClip.character}</h2><button className="icon-button" aria-label="关闭作品预览" autoFocus disabled={clipSharing} onClick={closeClip}><Icon name="close" /></button></div>
-      {recordingClips.length > 0 && <>
-        <p className="small-note">本次录制有 {recordingClips.length} 个完整片段，已保存在浏览器中。点击下方按钮，在系统分享菜单中选择“存储视频”保存到相册。</p>
-        <p className="small-note warning">清理浏览器数据可能删除这里的作品。请在相册中确认保存成功；没有“存储视频”选项时，可选择“存储文件”。</p>
-        {recordingClips.length > 1 && <label className="select-row"><span>选择片段<small>请逐段保存</small></span><select aria-label="本次录制片段" value={selectedClip.id} disabled={clipSharing} onChange={e => { const clip = recordingClips.find(item => item.id === e.target.value); if (clip) void openClip(clip); }}>{recordingClips.map((clip, index) => <option key={clip.id} value={clip.id}>第 {index + 1} 段 · {formatTime(clip.durationMs)}</option>)}</select></label>}
-        <p className="small-note">{selectedClip.character} · {formatTime(selectedClip.durationMs)} · {formatBytes(selectedClip.size)}</p>
-      </>}
+    {selectedClip && <div className="modal-backdrop" onClick={closeClip}><section className="modal playback-modal" role="dialog" aria-modal="true" aria-label={recordingClips.length ? '录制完成，预览与保存' : '作品预览'} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closeClip(); } }}>
+      <div className="modal-heading"><h2>{recordingClips.length ? '录制完成' : selectedClip.character}</h2><button className="icon-button" aria-label="关闭作品预览" autoFocus disabled={clipSharing} onClick={closeClip}><Icon name="close" /></button></div>
+      {recordingClips.length > 1 && <label className="select-row"><span>选择片段<small>请逐段保存</small></span><select aria-label="本次录制片段" value={selectedClip.id} disabled={clipSharing} onChange={e => { const clip = recordingClips.find(item => item.id === e.target.value); if (clip) void openClip(clip); }}>{recordingClips.map((clip, index) => <option key={clip.id} value={clip.id}>第 {index + 1} 段 · {formatTime(clip.durationMs)}</option>)}</select></label>}
       {selectedClip.status !== 'ready' && <p className="small-note warning">这个片段未正常结束，可能无法播放。可以尝试导出已保存的数据。</p>}
-      {clipBusy ? <p className="small-note" role="status">正在准备视频，完成后即可保存…</p> : !recordingClips.length && clipURL && <video className="clip-video" src={clipURL} controls playsInline preload="metadata" onError={() => notify('这个片段无法在当前浏览器播放，可尝试保存后用视频播放器打开。')} />}
+      {clipBusy ? <p className="small-note" role="status">正在读取视频…</p> : clipURL && <video key={clipURL} className="clip-video" src={clipURL} poster={selectedClip.thumbnail} aria-label="片段预览" controls playsInline preload="metadata" onError={() => setClipError('当前浏览器无法播放这个片段。可点「存储到文件」后用系统播放器打开。')} />}
       {clipError && <p className="small-note warning" role="alert">{clipError}</p>}
       {!clipBusy && !clipURL && <button className="secondary-button" onClick={() => void openClip(selectedClip)}>重新读取片段</button>}
+      {recordingClips.length > 0 && <p className="small-note">已存入本机作品 · {selectedClip.character} · {formatTime(selectedClip.durationMs)} · {formatBytes(selectedClip.size)}</p>}
+      <p className="small-note">点「分享视频」，在系统菜单中选「存储视频」保存到相册。没有这项时，可选「存储到“文件”」或返回这里点「存储到文件」。</p>
       {clipExportMessage && <p className="small-note" role="status">{clipExportMessage}</p>}
-      <div className="playback-actions"><button className="primary-button" disabled={clipBusy || !clipURL || clipSharing} onClick={() => exportClip(selectedClip, true)}><Icon name="share" size={17} />{clipSharing ? '正在分享…' : recordingClips.length ? '打开系统分享菜单' : '保存 / 分享'}</button><button className="secondary-button" disabled={clipBusy || !clipURL || clipSharing} onClick={() => exportClip(selectedClip, false)}><Icon name="download" size={17} />存储文件</button>{recordingClips.length > 0 && <button className="secondary-button" disabled={clipSharing} onClick={closeClip}>稍后保存</button>}</div>
+      <div className="playback-actions"><button className="primary-button" disabled={clipBusy || !clipURL || clipSharing} onClick={() => exportClip(selectedClip, true)}><Icon name="share" size={17} />{clipSharing ? '正在分享…' : '分享视频'}</button><button className="secondary-button" disabled={clipBusy || !clipURL || clipSharing} onClick={() => exportClip(selectedClip, false)}><Icon name="download" size={17} />存储到文件</button>{recordingClips.length > 0 && <button className="secondary-button" disabled={clipSharing} onClick={closeClip}>稍后保存</button>}</div>
     </section></div>}
     {deleteTarget && <div className="modal-backdrop confirm-layer"><section className="modal confirm-modal" role="dialog" aria-modal="true" aria-label="删除片段"><h2>删除这个片段？</h2><p>删除后无法恢复，已导出的视频不受影响。</p><div className="playback-actions"><button className="secondary-button" onClick={() => setDeleteTarget(null)}>取消</button><button className="danger-button" onClick={() => void removeClip()}>删除</button></div></section></div>}
     {deleteRole && <div className="modal-backdrop confirm-layer"><section className="modal confirm-modal" role="dialog" aria-modal="true" aria-label="移除角色"><h2>移除「{deleteRole.config.name}」？</h2><p>从本机角色库中移除。已录制的视频不受影响；以后可重新导入原始 ZIP。</p><div className="playback-actions"><button className="secondary-button" disabled={roleBusy} onClick={() => setDeleteRole(null)}>取消</button><button className="danger-button" disabled={roleBusy} onClick={() => void removeRole()}>{roleBusy ? '正在移除…' : '移除'}</button></div></section></div>}

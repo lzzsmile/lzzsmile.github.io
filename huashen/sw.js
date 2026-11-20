@@ -1,5 +1,5 @@
-const BUILD = '6217beaaf860';
-const FILES = ["assets/index-QQLP9CWN.js","assets/index-i0B9uwkV.css","assets/three-Ct6BjrY7.js","assets/vision-DWiBqMOX.js","examples/CHARACTER_PACKS.md","examples/character.example.json","examples/coral-bot.zip","icon.svg","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","index.html","manifest.webmanifest","models/face_landmarker.task","vision/vision_wasm_internal.js","vision/vision_wasm_internal.wasm","vision/vision_wasm_nosimd_internal.js","vision/vision_wasm_nosimd_internal.wasm","worklets/voice-processor.js"];
+const BUILD = '9efe453ab5ad';
+const FILES = ["assets/index-8oPMCMWs.js","assets/index-i0B9uwkV.css","assets/three-Ct6BjrY7.js","assets/vision-DWiBqMOX.js","examples/CHARACTER_PACKS.md","examples/character.example.json","examples/coral-bot.zip","icon.svg","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","index.html","manifest.webmanifest","models/face_landmarker.task","vision/vision_wasm_internal.js","vision/vision_wasm_internal.wasm","vision/vision_wasm_nosimd_internal.js","vision/vision_wasm_nosimd_internal.wasm","worklets/voice-processor.js"];
 const PREFIX = 'huashen-' + encodeURIComponent(self.registration.scope) + '-';
 const CACHE = PREFIX + BUILD;
 self.addEventListener('install', event => event.waitUntil((async () => { const cache = await caches.open(CACHE); await cache.addAll(FILES.map(path => new URL(path, self.registration.scope).href)); if (!self.registration.active) await self.skipWaiting(); })()));

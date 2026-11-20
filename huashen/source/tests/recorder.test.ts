@@ -88,9 +88,11 @@ test('processed audio + canvas video are recorded; final chunk is flushed before
   const recorder = new ClipRecorder({ onClipSaved: clip => saved.push(clip), onError: error => errors.push(error) });
   await recorder.start(input.videoStream, input.audioStream, info, options);
   const native = FakeMediaRecorder.instances[0];
+  assert.equal(native.mimeType, 'video/mp4;codecs=avc1,mp4a.40.2');
   assert.equal(native.stream.getAudioTracks()[0], input.audio);
   assert.equal(native.stream.getVideoTracks()[0], input.video);
-  native.emit('header');
+  const emittedType = 'video/mp4;codecs=avc1.42e01f,mp4a.40.2';
+  native.ondataavailable?.({ data: new Blob(['header'], { type: emittedType }) });
   native.emit('body');
   clock = 5_000;
   await Promise.all([recorder.stop(), recorder.stop()]);
@@ -99,10 +101,47 @@ test('processed audio + canvas video are recorded; final chunk is flushed before
   assert.equal(saved[0].status, 'ready');
   assert.equal(saved[0].durationMs, 5_000);
   assert.equal(saved[0].chunkCount, 3);
-  assert.equal(await (await getClipBlob(saved[0].id)).text(), 'headerbodytail');
+  const exported = await getClipBlob(saved[0].id);
+  assert.equal(exported.type, emittedType);
+  assert.equal(await exported.text(), 'headerbodytail');
   assert.equal(errors.length, 0);
   assert.equal(input.audio.stopped, false);
   assert.equal(input.video.stopped, false);
+});
+
+test('a rejected AVC configuration retries generic MP4 before falling back to WebM', async t => {
+  t.mock.method(FakeMediaRecorder, 'isTypeSupported', () => true);
+  let rejectAllMP4 = false;
+  t.mock.method(FakeMediaRecorder.prototype, 'start', function (this: FakeMediaRecorder) {
+    if (this.mimeType.startsWith('video/mp4;') || (rejectAllMP4 && this.mimeType === 'video/mp4')) {
+      throw new DOMException('Unsupported encoder', 'NotSupportedError');
+    }
+    this.state = 'recording';
+  });
+  const input = streams();
+  const saved: ClipRecord[] = [];
+  const recorder = new ClipRecorder({ onClipSaved: clip => saved.push(clip) });
+  for (const expected of ['video/mp4', 'video/webm;codecs=vp8,opus']) {
+    await recorder.start(input.videoStream, input.audioStream, info, options);
+    await recorder.stop();
+    const clip = saved.at(-1)!;
+    assert.equal(clip.status, 'ready');
+    assert.equal(clip.mimeType, expected);
+    assert.equal((await getClipBlob(clip.id)).type, expected);
+    rejectAllMP4 = true;
+  }
+  assert.equal((await listClips()).length, 2);
+});
+
+test('when all encoders reject startup the empty drafts are discarded', async t => {
+  t.mock.method(FakeMediaRecorder.prototype, 'start', () => {
+    throw new DOMException('Unsupported encoder', 'NotSupportedError');
+  });
+  const input = streams();
+  const recorder = new ClipRecorder();
+  await assert.rejects(recorder.start(input.videoStream, input.audioStream, info, options), /无法启动录像编码器/);
+  assert.equal(recorder.state, 'idle');
+  assert.deepEqual(await listClips(), []);
 });
 
 test('stop during asynchronous startup leaves no phantom recording or live recorder', async () => {

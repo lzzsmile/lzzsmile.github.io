@@ -6,7 +6,7 @@
 - [星愿花园 · Star Garden](https://lzzsmile.github.io/star-garden/)
 - [化身 · 口袋特效相机](https://lzzsmile.github.io/huashen/)
 
-化身 1.0.1 的编译版本、源码、模型、示例和许可证位于 `huashen/`，发布时直接使用该目录，无需额外构建。开发说明见 [huashen/README.md](huashen/README.md)；重新构建后的 `huashen/source/dist/` 内容应更新到 `huashen/`，保留仓库根目录供三个应用共同发布。
+化身 1.0.2 的编译版本、源码、模型、示例和许可证位于 `huashen/`，发布时直接使用该目录，无需额外构建。开发说明见 [huashen/README.md](huashen/README.md)；重新构建后的 `huashen/source/dist/` 内容应更新到 `huashen/`，保留仓库根目录供三个应用共同发布。
 
 念念 · Days Matter 当前版本为 1.4.1，使用独立 `/days-matter/` 目录。中文、纯静态、零运行时依赖，不需要构建或开发者签名。
 
@@ -112,7 +112,7 @@ npm test
 - `days-matter/`：Days Matter 的 HTML、JS、CSS、Manifest、图标和离线缓存。
 - 根 `index.html` 显示欢迎页。
 - `star-garden/`：星愿花园的页面、脚本、样式、图标和离线缓存，说明见该目录的 `README.md`。
-- `huashen/`：化身 1.0.1 的静态发布文件；`source/` 子目录保留完整源码和独立开发依赖。
+- `huashen/`：化身 1.0.2 的静态发布文件；`source/` 子目录保留完整源码和独立开发依赖。
 - `tests/`：Node.js 自动测试，不依赖原仓库或 Git 历史。
 - `tools/bump-version.mjs`：版本与缓存更新工具。
 - `VALIDATION.md`：本次验证范围与明确限制。

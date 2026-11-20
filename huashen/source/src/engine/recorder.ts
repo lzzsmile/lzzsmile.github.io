@@ -23,6 +23,7 @@ interface Segment {
   nextChunk: number;
   pendingBytes: number;
   receivedBytes: number;
+  encodedMimeType?: string;
   writes: Promise<void>;
   storageError?: Error;
   captureError?: Error;
@@ -34,8 +35,14 @@ interface Segment {
   resolveDone: () => void;
 }
 
+export const RECORDING_PROFILES = {
+  '720p': { width: 720, height: 1280, videoBitsPerSecond: 2_800_000 },
+  '1080p': { width: 1080, height: 1920, videoBitsPerSecond: 5_500_000 },
+} as const;
+
 const MIME_CANDIDATES = [
-  'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+  // Let the encoder choose an AVC level that fits the actual canvas dimensions.
+  'video/mp4;codecs=avc1,mp4a.40.2',
   'video/mp4',
   'video/webm;codecs=vp8,opus',
   'video/webm;codecs=vp9,opus',
@@ -149,26 +156,37 @@ export class ClipRecorder {
     } catch (error) { this.failSegment(segment, asError(error)); }
   }
 
-  private makeRecorder(): MediaRecorder {
+  private async beginSegment(): Promise<Segment | null> {
+    if (this.ending || !this.info) return null;
     if (!this.stream) throw new Error('录像音视频流未准备好。');
+    this.phase = 'starting';
+    this.segmentNumber++;
     const options: MediaRecorderOptions = {
       videoBitsPerSecond: this.options.videoBitsPerSecond,
       audioBitsPerSecond: 128_000,
     };
-    for (const mimeType of supportedRecordingMimeTypes()) {
-      try { return new MediaRecorder(this.stream, { ...options, mimeType }); } catch { /* Try the next supported format. */ }
+    let lastError: unknown;
+    for (const mimeType of [...supportedRecordingMimeTypes(), undefined]) {
+      let recorder: MediaRecorder;
+      try { recorder = new MediaRecorder(this.stream, { ...options, mimeType }); }
+      catch (error) { lastError = error; continue; }
+      const clip = await createClip(this.info, recorder.mimeType, this.segmentNumber);
+      if (this.ending) { await discardUnstartedClip(clip.id); return null; }
+      try { recorder.start(1000); }
+      catch (error) {
+        await discardUnstartedClip(clip.id);
+        if (this.ending) return null;
+        lastError = error;
+        if (error instanceof DOMException && error.name !== 'NotSupportedError') break;
+        continue;
+      }
+      // MediaRecorder delivers events in queued tasks. Attach before yielding.
+      return this.trackSegment(clip, recorder);
     }
-    try { return new MediaRecorder(this.stream, options); }
-    catch (error) { throw new Error('浏览器无法创建录像编码器，请降低画质或更新系统后重试。', { cause: error }); }
+    throw new Error('无法启动录像编码器，请降低画质或更新浏览器后重试。', { cause: lastError });
   }
 
-  private async beginSegment(): Promise<Segment | null> {
-    if (this.ending || !this.info) return null;
-    this.phase = 'starting';
-    this.segmentNumber++;
-    const recorder = this.makeRecorder();
-    const clip = await createClip(this.info, recorder.mimeType, this.segmentNumber);
-    if (this.ending) { await discardUnstartedClip(clip.id); return null; }
+  private trackSegment(clip: ClipRecord, recorder: MediaRecorder): Segment {
     let resolveDone!: () => void;
     const done = new Promise<void>(resolve => { resolveDone = resolve; });
     const segment: Segment = {
@@ -183,18 +201,8 @@ export class ClipRecorder {
       this.failSegment(segment, new Error('录像被系统中断。已保存的数据将显示在作品中。', { cause: error }));
     };
     this.current = segment;
-    try {
-      recorder.start(1000);
-      this.phase = 'recording';
-      return segment;
-    } catch (error) {
-      this.current = null;
-      recorder.ondataavailable = null;
-      recorder.onstop = null;
-      recorder.onerror = null;
-      await discardUnstartedClip(clip.id);
-      throw new Error('无法开始录像，请关闭其他使用摄像头的页面后重试。', { cause: error });
-    }
+    this.phase = 'recording';
+    return segment;
   }
 
   private async runSession(first: Segment): Promise<void> {
@@ -245,7 +253,7 @@ export class ClipRecorder {
 
   private acceptChunk(segment: Segment, blob: Blob): void {
     if (!blob.size || segment.finishing || segment.storageError) return;
-    if (!segment.clip.mimeType && blob.type) segment.clip.mimeType = blob.type;
+    if (!segment.encodedMimeType && blob.type.startsWith('video/')) segment.encodedMimeType = blob.type;
     const index = segment.nextChunk++;
     segment.receivedBytes += blob.size;
     segment.pendingBytes += blob.size;
@@ -308,7 +316,7 @@ export class ClipRecorder {
         ?? (segment.receivedBytes === 0 ? new Error('浏览器没有生成录像数据。请重新开启相机后再试。') : undefined);
       const clip = await finalizeClip(segment.clip.id, {
         durationMs: segment.durationMs,
-        mimeType: segment.recorder.mimeType || segment.clip.mimeType,
+        mimeType: segment.encodedMimeType || segment.recorder.mimeType || segment.clip.mimeType,
         status: error ? (segment.storageError ? 'error' : 'interrupted') : 'ready',
         error: error?.message,
       });
