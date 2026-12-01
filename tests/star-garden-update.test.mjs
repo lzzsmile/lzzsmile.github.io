@@ -26,7 +26,7 @@ test('pageshow foreground and online trigger checks without forcing reload',asyn
 const root=new URL('../star-garden/',import.meta.url);
 test('release hashes cover every current shell resource and versions match',async()=>{
  const source=await readFile(new URL('sw.js',root),'utf8');const version=/const VERSION='([^']+)'/.exec(source)[1];assert.equal(version,APP_VERSION);
- const entries=JSON.parse(/const ASSET_ENTRIES=(\[.*\]);/.exec(source)[1]);assert.equal(entries.length,24);assert.ok(entries.some(([path])=>path==='./home-companion.mjs'));
+ const entries=JSON.parse(/const ASSET_ENTRIES=(\[.*\]);/.exec(source)[1]);assert.equal(entries.length,26);for(const expected of ['./home-companion.mjs','./star-path.css','./star-path.mjs'])assert.ok(entries.some(([path])=>path===expected));
  for(const [path,hash]of entries){const bytes=await readFile(new URL(path==='./'?'./index.html':path,root));assert.equal(hash,'sha256-'+createHash('sha256').update(bytes).digest('base64'),path);}
  assert.match(source,/cache:'reload',integrity:/);assert.doesNotMatch(source,/localStorage|indexedDB|unregister/);
  const client=await readFile(new URL('update.mjs',root),'utf8');assert.doesNotMatch(client,/localStorage|sessionStorage|caches\.delete|unregister\(/);
@@ -36,7 +36,7 @@ test('worker only cleans its own cache after successful install and activates by
  const source=await readFile(new URL('sw.js',root),'utf8');
  const self={location:{href:base+'sw.js',origin:'https://example.test'},addEventListener:(n,f)=>handlers[n]=f,skipWaiting:async()=>activated++,clients:{claim:async()=>{}}};
  vm.runInNewContext(source,{self,URL,Response,Request,Map,fetch,caches:{open:async()=>({addAll:async r=>added.push(...r)}),keys:async()=>['other-app','starwish-garden:https://other.test/star-garden/:v1',`starwish-garden:${base}:v0.4.0`],delete:async k=>deleted.push(k)}});
- let work;handlers.install({waitUntil:p=>work=p});await work;assert.equal(activated,0);assert.equal(added.length,24);assert(added.every(r=>r.cache==='reload'&&r.integrity.startsWith('sha256-')));
+ let work;handlers.install({waitUntil:p=>work=p});await work;assert.equal(activated,0);assert.equal(added.length,26);assert(added.every(r=>r.cache==='reload'&&r.integrity.startsWith('sha256-')));
  handlers.message({data:{type:'SKIP_WAITING'},waitUntil:p=>work=p});await work;assert.equal(activated,1);
  handlers.activate({waitUntil:p=>work=p});await work;assert.deepEqual(deleted,[`starwish-garden:${base}:v0.4.0`]);
 });

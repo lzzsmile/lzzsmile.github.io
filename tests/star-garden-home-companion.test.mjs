@@ -28,6 +28,6 @@ test('active home card has no receipt action, response state or interaction styl
  const css=await readFile(new URL('../star-garden/growth.css',import.meta.url),'utf8');
  for(const token of ['receive-encouragement','home-feedback','home-receive','has-received','is-receiving']){assert.equal(app.includes(token),false,token);assert.equal(css.includes(token),false,token);}
  assert.equal(typeof createHomeCompanionSession().receive,'undefined');
- assert.ok(app.includes('${esc(title)}，返回今天'));
- assert.ok(app.includes('class="brand-title">${esc(title)}'));
+ assert.ok(app.includes('aria-label="返回星径"'));
+ assert.match(app,/brand-title/);assert.match(app,/esc\(title\)/);
 });
