@@ -1,9 +1,11 @@
+import {SCENES,SCENE_IDS} from './celebrations/catalog.mjs';
 import {DEFAULT_AVATAR,isValidAvatar,validateState as validateV1,MAX_BACKUP_BYTES,MAX_ENTRIES,uid,localDate} from './model.mjs';
 export {DEFAULT_AVATAR,isValidAvatar,MAX_BACKUP_BYTES,MAX_ENTRIES,uid,localDate};
 export const STORAGE_KEY='starwish-garden:growth:v2';
 export const BACKUP_KEY='starwish-garden:before-import:v2';
 export const LEGACY_STORAGE_KEY='starwish-garden:data:v1';
-export const INTERACTIONS=Object.freeze({sunrise:{title:'点亮晨光'},highfive:{title:'击掌庆祝'},plant:{title:'种下成长'},wind:{title:'乘风向前'},postcard:{title:'写给未来'},rhythm:{title:'跃动节拍'}});
+const LEGACY_INTERACTIONS=Object.freeze({sunrise:{title:'点亮晨光'},highfive:{title:'击掌庆祝'},plant:{title:'种下成长'},wind:{title:'乘风向前'},postcard:{title:'写给未来'},rhythm:{title:'跃动节拍'}});
+export const INTERACTIONS=Object.freeze({...LEGACY_INTERACTIONS,...SCENES});
 const fail=(message='这份备份格式不正确，原有数据没有被更改。')=>{throw Error(message);};
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&[Object.prototype,null].includes(Object.getPrototypeOf(x));
 const keys=(x,required,optional=[])=>object(x)&&required.every(k=>Object.hasOwn(x,k))&&Object.keys(x).every(k=>required.includes(k)||optional.includes(k));
@@ -56,7 +58,7 @@ export function addTask(s,input,now=new Date().toISOString()){
 }
 export function isScheduled(task,date){if(!isDate(date)||date<task.startDate)return false;if(task.schedule==='once')return task.date===date;if(task.schedule==='weekdays'){const d=new Date(`${date}T12:00:00Z`).getUTCDay();return d>0&&d<6;}return task.schedule==='daily';}
 export function tasksForDate(s,date=localDate()){if(!isDate(date))fail('日期无效。');return s.tasks.filter(t=>!t.deletedAt&&isScheduled(t,date)&&(!t.archived||s.entries.some(e=>e.taskId===t.id&&e.date===date)));}
-export function chooseInteraction(previous=null,rng=Math.random){const options=Object.keys(INTERACTIONS).filter(k=>k!==previous);const value=rng();if(!Number.isFinite(value)||value<0||value>=1)fail('随机数无效。');return options[Math.floor(value*options.length)];}
+export function chooseInteraction(previous=null,rng=Math.random){const options=SCENE_IDS.filter(k=>k!==previous);const value=rng();if(!Number.isFinite(value)||value<0||value>=1)fail('随机数无效。');return options[Math.floor(value*options.length)];}
 export function checkIn(s,taskId,date=localDate(),note='',now=new Date(),rng=Math.random){
  const t=s.tasks.find(t=>t.id===taskId);if(!t||t.archived||t.deletedAt)fail('这件事已删除、收起或不存在。');
  if(!(now instanceof Date)||!Number.isFinite(now.getTime())||!isDate(date)||date>localDate(now))fail('只能记录今天或过去的日子。');
@@ -102,7 +104,7 @@ export function validateState(s){
 }
 export function migrateV1(source,now=new Date().toISOString()){
  safeTree(source);const old=validateV1(source);now=new Date(now).toISOString();const s=emptyState(now);s.settings={companionConfigured:hasConfiguredCompanion(old.settings),recipient:old.settings.recipient,companion:old.settings.companion,dedication:old.settings.dedication,birthday:old.settings.birthday,shirt:old.settings.shirt,...(old.settings.avatar?{avatar:structuredClone(old.settings.avatar)}:{})};s.legacy={version:1,migratedAt:now,source:old};
- old.wishes.forEach((w,i)=>{const dates=w.entries.map(e=>e.date).sort();const start=dates[0]??(w.kind==='once'?localDate(new Date(now)):localDate(new Date(w.createdAt)));const task={id:`legacy-task-${i}`,title:w.title,note:w.note,schedule:w.kind==='once'?'once':'daily',startDate:start,date:w.kind==='once'?start:null,createdAt:new Date(w.createdAt).toISOString(),archived:w.archived||w.entries.length>=w.target};s.tasks.push(task);w.entries.forEach((e,j)=>{const interaction=Object.keys(INTERACTIONS)[s.entries.length%Object.keys(INTERACTIONS).length];s.entries.push({id:`legacy-entry-${i}-${j}`,taskId:task.id,title:w.title,date:e.date,at:new Date(e.at).toISOString(),note:e.note,interaction,completedAt:new Date(e.at).toISOString()});s.lastInteraction=interaction;});});return validateState(s);
+ old.wishes.forEach((w,i)=>{const dates=w.entries.map(e=>e.date).sort();const start=dates[0]??(w.kind==='once'?localDate(new Date(now)):localDate(new Date(w.createdAt)));const task={id:`legacy-task-${i}`,title:w.title,note:w.note,schedule:w.kind==='once'?'once':'daily',startDate:start,date:w.kind==='once'?start:null,createdAt:new Date(w.createdAt).toISOString(),archived:w.archived||w.entries.length>=w.target};s.tasks.push(task);w.entries.forEach((e,j)=>{const interaction=Object.keys(LEGACY_INTERACTIONS)[s.entries.length%Object.keys(LEGACY_INTERACTIONS).length];s.entries.push({id:`legacy-entry-${i}-${j}`,taskId:task.id,title:w.title,date:e.date,at:new Date(e.at).toISOString(),note:e.note,interaction,completedAt:new Date(e.at).toISOString()});s.lastInteraction=interaction;});});return validateState(s);
 }
 export function exportData(s,now=new Date().toISOString()){if(!iso(now))fail();const backup={app:'starwish-garden',formatVersion:2,exportedAt:now,data:validateState(s)};if(new TextEncoder().encode(JSON.stringify(backup)).length>MAX_BACKUP_BYTES)fail('备份超过 32 MiB 上限，原有数据没有被更改。');return backup;}
 export function parseBackup(text,now=new Date().toISOString()){

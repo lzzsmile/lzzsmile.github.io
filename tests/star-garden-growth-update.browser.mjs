@@ -34,7 +34,14 @@ const step=async(name,fn)=>{await fn();results.push(name);console.log('PASS '+na
 const state=emptyState('2026-11-01T12:00:00Z');state.settings.recipient='升级测试';state.settings.avatar={type:'preset',id:'cat'};const wish=addWish(state,{title:'合成测试愿望',category:'life',kind:'once'});const celebration=checkIn(state,wish.id,'测试心情',new Date('2026-11-01T12:00:00Z'));finishCelebration(state,celebration.celebration.id,'hug');
 const initial={[STORAGE_KEY]:JSON.stringify(state),[BACKUP_KEY]:JSON.stringify(state),'starwish-garden:last-deleted:v1':JSON.stringify(state),'other-app-data':'must stay'};
 const snapshot=p=>p.evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
-const nav=async(name,p=page)=>p.locator('.tabbar [data-view="'+name+'"]').click();
+const nav=async(name,p=page)=>{
+ if(await p.locator('.star-'+name).isVisible())return;
+ const legacy=p.locator('.tabbar [data-view="'+name+'"]');
+ if(await legacy.isVisible()){await legacy.click();return;}
+ const link=p.locator('[data-focus-key="nav-'+name+'"]');
+ if(name==='journey'&&!await link.isVisible())await p.locator('[data-focus-key="nav-today"]').click();
+ await link.click();
+};
 const updates=async(p=page)=>{await nav('settings',p);await p.locator('.settings-footer').waitFor();};
 const dismiss=async(p=page)=>{await p.keyboard.press('Escape');await p.waitForFunction(()=>!document.querySelector('#modal').open);};
 const available=async(p=page)=>{await p.locator('.settings-footer [data-action="apply-update"]').waitFor({state:'visible',timeout:20000});};
@@ -71,7 +78,7 @@ try{
   await page.locator('.settings-row[data-action="backup"]').click();await page.locator('.settings-footer [data-action="apply-update"]').evaluate(el=>el.click());assert.equal(await page.locator('#modal').evaluate(el=>el.open),true);assert.match(await page.locator('#toast').innerText(),/先保存或关闭/);assert.equal(await page.evaluate(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting)),true);assert.deepEqual(await snapshot(page),migrated);await dismiss();
  });
  await step('global notice is visible on all pages, can be deferred, and remains reachable',async()=>{
-  await dismiss();for(const v of ['today','journey','settings']){await nav(v);await page.locator('.update-banner').waitFor();assert.equal(await page.locator('[data-update-entry] button').isVisible(),true);assert.match(await page.locator('.tabbar [data-view="settings"]').getAttribute('aria-label'),/新版本/);}
+  await dismiss();for(const v of ['today','journey','settings']){await nav(v);await page.locator('.update-banner').waitFor();assert.equal(await page.locator('[data-update-entry] button').isVisible(),true);if(v!=='settings')assert(await page.locator('[data-update-dot]').isVisible());}
   await mkdir('/tmp/star-garden-update-notice-review',{recursive:true});
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:844});await nav('today');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'/tmp/star-garden-update-notice-review/notice-'+width+'.png',fullPage:true});}
   await page.setViewportSize({width:390,height:844});await page.locator('[data-action="defer-update"]').click();assert.equal(await page.locator('.update-banner').count(),0);assert.equal(await page.locator('[data-update-entry] button').evaluate(el=>el===document.activeElement),true);
