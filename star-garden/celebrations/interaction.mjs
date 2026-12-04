@@ -58,7 +58,7 @@ export function celebrationMarkup(id,entry,{replay=false,settings={},steps=1}={}
  </section>`;
 }
 
-export function mountCelebration(container,{id,settings={},steps=1,sound=true,onComplete=()=>{},onFinishFocus=()=>{},onReplay=()=>{}}={}){
+export function mountCelebration(container,{id,settings={},steps=1,sound=true,onSoundChange=()=>{},onComplete=()=>{},onFinishFocus=()=>{},onReplay=()=>{}}={}){
  const d=SCENES[id],root=container?.querySelector('[data-celebration-scene]');
  if(!root||!d)return ()=>{};
  const doc=root.ownerDocument,win=doc.defaultView,abort=new AbortController(),opts={signal:abort.signal};
@@ -69,6 +69,7 @@ export function mountCelebration(container,{id,settings={},steps=1,sound=true,on
  const instantBtn=get('[data-celebration="instant"]'),closeBtn=get('[data-scene-end]');
  const motion=win.matchMedia?.('(prefers-reduced-motion: reduce)');
  let world,disposed=false,done=false,soundOn=Boolean(sound),timer=0;
+ if(soundBtn){soundBtn.setAttribute('aria-pressed',String(soundOn));soundBtn.innerHTML=icon(soundOn?'soundOn':'soundOff');}
 
  function hideHint(soft=false){
   hand?.getAnimations?.().forEach(a=>a.cancel());
@@ -120,6 +121,7 @@ export function mountCelebration(container,{id,settings={},steps=1,sound=true,on
    soundOn=!soundOn;world?.setSound(soundOn);
    soundBtn.setAttribute('aria-pressed',String(soundOn));
    soundBtn.innerHTML=icon(soundOn?'soundOn':'soundOff');
+   onSoundChange(soundOn);
   }else if(k==='instant'){
    if(world)world.complete();
    else {flat.innerHTML=fallbackArt(d,{p:1,step:3,done:true});finish();}

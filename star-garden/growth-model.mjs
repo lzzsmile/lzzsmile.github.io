@@ -59,14 +59,14 @@ export function addTask(s,input,now=new Date().toISOString()){
 export function isScheduled(task,date){if(!isDate(date)||date<task.startDate)return false;if(task.schedule==='once')return task.date===date;if(task.schedule==='weekdays'){const d=new Date(`${date}T12:00:00Z`).getUTCDay();return d>0&&d<6;}return task.schedule==='daily';}
 export function tasksForDate(s,date=localDate()){if(!isDate(date))fail('日期无效。');return s.tasks.filter(t=>!t.deletedAt&&isScheduled(t,date)&&(!t.archived||s.entries.some(e=>e.taskId===t.id&&e.date===date)));}
 export function chooseInteraction(previous=null,rng=Math.random){const options=SCENE_IDS.filter(k=>k!==previous);const value=rng();if(!Number.isFinite(value)||value<0||value>=1)fail('随机数无效。');return options[Math.floor(value*options.length)];}
-export function checkIn(s,taskId,date=localDate(),note='',now=new Date(),rng=Math.random){
+export function checkIn(s,taskId,date=localDate(),note='',now=new Date(),rng=Math.random,preferred=null){
  const t=s.tasks.find(t=>t.id===taskId);if(!t||t.archived||t.deletedAt)fail('这件事已删除、收起或不存在。');
  if(!(now instanceof Date)||!Number.isFinite(now.getTime())||!isDate(date)||date>localDate(now))fail('只能记录今天或过去的日子。');
  if(!isScheduled(t,date))fail('这一天没有安排这件事。');
  if(s.entries.some(e=>e.taskId===taskId&&e.date===date))fail('这件事当天已经完成了。');
  if(s.entries.length>=MAX_ENTRIES)fail('已达到 20000 条记录上限，请导出备份。');
  if(!str(note,300))fail('备注请控制在 300 字以内。');
- const interaction=chooseInteraction(s.lastInteraction,rng),at=now.toISOString();
+ const interaction=preferred&&SCENE_IDS.includes(preferred)?preferred:chooseInteraction(s.lastInteraction,rng),at=now.toISOString();
  const entry={id:uid(),taskId,title:t.title,date,at,note:note.trim(),interaction,completedAt:null};
  s.entries.push(entry);s.lastInteraction=interaction;touch(s,at);return entry;
 }

@@ -22,3 +22,13 @@ test('migration normalizes legacy parsable timestamps but keeps the complete ori
 
 test('companion setup marker distinguishes deliberate defaults and keeps earlier backups readable',()=>{const s=create();assert.equal(s.settings.companionConfigured,false);assert.equal(g.hasConfiguredCompanion(s.settings),false);s.settings.companionConfigured=true;assert.equal(g.hasConfiguredCompanion(s.settings),true);assert.deepEqual(g.parseBackup(JSON.stringify(g.exportData(s))),s);for(const bad of [null,'true',0]){s.settings.companionConfigured=bad;assert.throws(()=>g.validateState(s));}delete s.settings.companionConfigured;const before=JSON.stringify(s);assert.equal(g.hasConfiguredCompanion(g.validateState(s).settings),false);assert.equal(JSON.stringify(s),before);for(const change of [{companion:'小太阳'},{shirt:'#123456'},{avatar:{type:'preset',id:'cat'}},{dedication:'一起往前走'},{recipient:'小新'}])assert.equal(g.hasConfiguredCompanion({...s.settings,...change}),true);const old=v1.emptyState(at);assert.equal(g.migrateV1(old,at).settings.companionConfigured,false);old.settings.companion='老朋友';const migrated=g.migrateV1(old,at);assert.equal(migrated.settings.companionConfigured,true);assert.deepEqual(migrated.legacy.source,old);});
 test('calendar months align Monday first, span leap days and year boundaries in any timezone',()=>{const leap=g.monthDates('2024-02');assert.deepEqual(leap.slice(0,4),[null,null,null,'2024-02-01']);assert.equal(leap.filter(Boolean).length,29);assert.equal(leap.length,35);assert.equal(g.monthDates('2026-02').filter(Boolean).length,28);assert.equal(g.monthDates('2026-11')[6],'2026-11-01');assert.equal(g.shiftMonth('2026-01',-1),'2025-12');assert.equal(g.shiftMonth('2025-12',1),'2026-01');assert.equal(g.shiftMonth('0000-01',-1),null);assert.equal(g.shiftMonth('9999-12',1),null);assert.throws(()=>g.monthDates('2026-13'));assert.throws(()=>g.monthDates('2026-1'));assert.throws(()=>g.shiftMonth('2026-02',.5));});
+test('checkIn honors a valid preferred interaction and falls back to random otherwise',()=>{
+ const s=create(),a=task(s,{title:'读书'}),b=task(s,{title:'散步'}),c=task(s,{title:'喝水'});
+ const e1=g.checkIn(s,a.id,'2026-11-12','',now,()=>0,'letter-kite');
+ assert.equal(e1.interaction,'letter-kite');assert.equal(s.lastInteraction,'letter-kite');
+ const e2=g.checkIn(s,b.id,'2026-11-12','',now,()=>0,'not-a-scene');
+ assert.notEqual(e2.interaction,'letter-kite');assert.notEqual(e2.interaction,'not-a-scene');
+ const e3=g.checkIn(s,c.id,'2026-11-12','',now,()=>0,null);
+ assert.notEqual(e3.interaction,e2.interaction);
+ g.validateState(s);
+});

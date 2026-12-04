@@ -3,14 +3,16 @@ import {STORAGE_KEY as LEGACY_KEY,BACKUP_KEY as LEGACY_BACKUP,MAX_BACKUP_BYTES,v
 import {icon,companion,lanternSVG} from './art.mjs';
 import {openCompanionPhoto,mountPhotoCrop} from './companion-photo.mjs';
 import {sceneMarkup,mountInteraction} from './three-interactions.mjs';
-import {SCENES,isNewCelebration} from './celebrations/catalog.mjs';
+import {SCENES,SCENE_IDS,isNewCelebration} from './celebrations/catalog.mjs';
 import {celebrationMarkup,mountCelebration} from './celebrations/interaction.mjs';
 import {APP_VERSION,createUpdater} from './update.mjs';
 import {createHomeCompanionSession,gardenTitle} from './home-companion.mjs';
 import {remainingToday} from './star-path.mjs';
 
 const CALENDAR_MIN='0001-01-01';
-const BACKUP_KEY='starwish-garden:growth:before-restore:v2',MIGRATION_KEY='starwish-garden:growth:legacy-snapshot:v1';
+const BACKUP_KEY='starwish-garden:growth:before-restore:v2',MIGRATION_KEY='starwish-garden:growth:legacy-snapshot:v1',PREFS_KEY='starwish-garden:prefs:v1';
+const THEME_MODES=[['auto','自动'],['dawn','清晨'],['day','白天'],['dusk','黄昏'],['night','夜晚']];
+const THEME_LABELS=Object.fromEntries(THEME_MODES);
 const SWATCHES=['#ffb38a','#7fdcc0','#b9a3ff','#86c8ff','#ffd36e','#f294b6'];
 const TAP_WHISPERS=['嘿嘿，被你发现我在看星星啦。','摸摸头～今天也谢谢你。','我一直都在你身边，慢慢来。','要不要一起深呼吸？吸——呼——','你比自己想象的更棒。','累了就靠一下我吧。'];
 const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal');
@@ -19,13 +21,14 @@ const labelDate=(date,withYear=false)=>new Date(date+'T12:00:00').toLocaleDateSt
 const scheduleName=t=>({once:'仅这一天',daily:'每天',weekdays:'周一至周五'})[t.schedule];
 const button=(text,action,cls='primary',attrs='')=>`<button type="button" class="button ${cls}" data-action="${action}" ${attrs}>${text}</button>`;
 
-let state=emptyState(),storageError='',legacyRaw='',legacyError='',view='today',selectedDate=localDate(),visibleMonth=localDate().slice(0,7),weekAnchor=localDate(),calendarExpanded=false,dayWhenOpened=localDate(),cleanup=()=>{},dialogKind='',opener=null,lastPageTrigger=null,inputMethod='keyboard',suppressPop=false,mutationBusy=false,toastTimer,updateStatus={supported:'serviceWorker' in navigator},updater,updateDeferred=false,resonating=false,tapIdx=0,typeTimer=0;
+let state=emptyState(),prefs={interaction:'auto',theme:'auto',sound:true},storageError='',legacyRaw='',legacyError='',view='today',selectedDate=localDate(),visibleMonth=localDate().slice(0,7),weekAnchor=localDate(),calendarExpanded=false,dayWhenOpened=localDate(),cleanup=()=>{},dialogKind='',opener=null,lastPageTrigger=null,inputMethod='keyboard',suppressPop=false,mutationBusy=false,toastTimer,updateStatus={supported:'serviceWorker' in navigator},updater,updateDeferred=false,resonating=false,tapIdx=0,typeTimer=0;
 const homeCompanion=createHomeCompanionSession();
 let photoController,photoCleanup,photoGeneration=0,draftAvatar,draftShirt,settingsSnapshot,importCandidate,importExpected,deleteCandidate,dialogEpoch=0,hapticEl=null;
 
 // Gentle crystal chime for companion badge taps (WebAudio, zero external assets)
 let chimeCtx=null;
 function playGentleChime(noteIndex=0){
+ if(!prefs.sound)return;
  try{
   const AC=globalThis.AudioContext||globalThis.webkitAudioContext;
   if(!AC)return;
@@ -47,16 +50,41 @@ function triggerHaptic(){
  }catch{}
 }
 
+function loadPrefs(){
+ try{
+  const raw=localStorage.getItem(PREFS_KEY);if(!raw)return;
+  const p=JSON.parse(raw);
+  if(p&&typeof p==='object'){
+   if(p.interaction==='auto'||SCENE_IDS.includes(p.interaction))prefs.interaction=p.interaction;
+   if(Object.hasOwn(THEME_LABELS,p.theme))prefs.theme=p.theme;
+   if(typeof p.sound==='boolean')prefs.sound=p.sound;
+  }
+ }catch{}
+}
+function savePrefs(patch){
+ prefs={...prefs,...patch};
+ try{localStorage.setItem(PREFS_KEY,JSON.stringify(prefs));}catch{}
+ applyTimeTheme();
+ if(view==='settings'){
+  const sub=app.querySelector('[data-focus-key="preferences"] small');
+  if(sub)sub.textContent=prefsSummary();
+ }
+}
+function prefsSummary(){
+ const inter=prefs.interaction==='auto'?'随机互动':(SCENES[prefs.interaction]?.title||'随机互动');
+ return `${inter} · ${THEME_LABELS[prefs.theme]||'自动'} · ${prefs.sound?'音效开':'静音'}`;
+}
+
 function applyTimeTheme(){
  const h=new Date().getHours();
- const theme=h>=5&&h<9?'dawn':h<16?'day':h<19?'dusk':'night';
+ const theme=prefs.theme!=='auto'&&Object.hasOwn(THEME_LABELS,prefs.theme)?prefs.theme:(h>=5&&h<9?'dawn':h<16?'day':h<19?'dusk':'night');
  if(document.documentElement?.dataset)document.documentElement.dataset.theme=theme;
  const meta=document.querySelector?.('meta[name="theme-color"]');
  if(meta)meta.content={dawn:'#2b1f38',day:'#1c3d44',dusk:'#241a35',night:'#0b1222'}[theme];
  return theme;
 }
 
-function load(){try{const raw=localStorage.getItem(STORAGE_KEY);state=raw?validateState(JSON.parse(raw)):emptyState();legacyRaw=localStorage.getItem(LEGACY_KEY)||'';if(legacyRaw){try{validateLegacy(JSON.parse(legacyRaw));legacyError='';}catch{legacyError='旧版记录暂时无法解析。原始内容已保留，请先导出备份。';}}storageError='';}catch{storageError='无法读取本地记录。为保护数据，已暂停写入。请导出备份或恢复有效备份。';}}
+function load(){loadPrefs();try{const raw=localStorage.getItem(STORAGE_KEY);state=raw?validateState(JSON.parse(raw)):emptyState();legacyRaw=localStorage.getItem(LEGACY_KEY)||'';if(legacyRaw){try{validateLegacy(JSON.parse(legacyRaw));legacyError='';}catch{legacyError='旧版记录暂时无法解析。原始内容已保留，请先导出备份。';}}storageError='';}catch{storageError='无法读取本地记录。为保护数据，已暂停写入。请导出备份或恢复有效备份。';}}
 load();
 function toast(text){$('#toast').textContent=text;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),3800);}
 function errorText(error){return error.name==='QuotaExceededError'?'设备空间不足，这次操作没有保存。请先导出备份，再释放空间。':error.message||'没有保存成功，请检查浏览器存储权限。';}
@@ -266,6 +294,7 @@ function settingsPage(s){
   ${icon('edit')}
  </button>
  <div class="settings-group">
+  ${settingsRow('preferences','settings','设置',prefsSummary())}
   ${settingsRow('manage-tasks','grid','清单管理',`${activeCount} 项`)}
   ${settingsRow('backup','download','数据与备份','导出与恢复')}
  </div>
@@ -292,7 +321,7 @@ function setCalendarExpanded(expanded){
 function openModal(title,body,kind='',wide=false){dialogEpoch++;const wasOpen=modal.open;cleanup();cleanup=()=>{};stopPhoto();if(!wasOpen){opener=lastPageTrigger||rememberFocus(document.activeElement);lastPageTrigger=null;history.pushState({growthDialog:true},'',location.href);}dialogKind=kind;modal.className=wide==='celebration'?'celebration-dialog':wide?'interaction-dialog':'';modal.innerHTML=`<div class="modal-top"><h2 id="modal-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="modal-body">${body}</div><p class="modal-error" role="alert"></p>`;if(inputMethod==='pointer')modal.querySelector('[autofocus]')?.removeAttribute('autofocus');if(!wasOpen)modal.showModal();document.body.classList.add('modal-open');modal.scrollTop=0;const initial=(inputMethod==='keyboard'&&modal.querySelector('[autofocus]'))||modal.querySelector('.modal-top button');focusControl(initial);}
 function closeModal(fromHistory=false){if(!modal.open)return;const wasCheckin=dialogKind==='interaction'&&modal.hasAttribute('data-new-checkin');modal.removeAttribute?.('data-new-checkin');dialogEpoch++;cleanup();cleanup=()=>{};stopPhoto();modal.close();modal.innerHTML='';dialogKind='';importCandidate=null;deleteCandidate=null;document.body.classList.remove('modal-open');if(syncHomeCompanion())renderHomeGreeting();if(!fromHistory&&history.state?.growthDialog){suppressPop=true;history.back();}focusControl(wasCheckin&&view==='today'?(app.querySelector('[data-today] [data-action="check-in"]')||app.querySelector('[data-focus-key="new-task"]')||pageFocusTarget(opener)):pageFocusTarget(opener));opener=null;}
 function newTask(){openModal('添加小事',`<form id="task-form"><label>想做的事<input name="title" maxlength="60" placeholder="比如，读书 10 分钟" required autofocus></label><label>备注 <span>可选</span><input name="note" maxlength="300" placeholder="一句小提醒"></label><label>日期<input type="date" name="startDate" value="${activeDate()}" required></label><fieldset class="repeat-options"><legend>重复</legend>${[['once','仅这一天'],['daily','每天'],['weekdays','周一至周五']].map(([value,label],i)=>`<label><input type="radio" name="schedule" value="${value}" ${i===0?'checked':''}><span>${label}</span></label>`).join('')}</fieldset><button class="button primary full-width" type="submit">放进清单</button></form>`,'task');}
-async function completeTask(id,date=activeDate()){if(view==='today'&&date!==localDate()){closeModal();render();toast('新的一天已经开始，请重新选择。');return;}const epoch=dialogEpoch,openedView=view;try{triggerHaptic();const entry=await commit(next=>checkIn(next,id,date));if(epoch===dialogEpoch&&view===openedView)showInteraction(entry.id);else toast('这一步已保存。');}catch(e){toast(errorText(e));}}
+async function completeTask(id,date=activeDate()){if(view==='today'&&date!==localDate()){closeModal();render();toast('新的一天已经开始，请重新选择。');return;}const epoch=dialogEpoch,openedView=view;try{triggerHaptic();const preferred=prefs.interaction==='auto'?null:prefs.interaction;const entry=await commit(next=>checkIn(next,id,date,'',new Date(),Math.random,preferred));if(epoch===dialogEpoch&&view===openedView)showInteraction(entry.id);else toast('这一步已保存。');}catch(e){toast(errorText(e));}}
 function entryDetails(id){const entry=state.entries.find(e=>e.id===id);if(!entry){toast('这条记录已在其他页面更改。');return;}const task=state.tasks.find(t=>t.id===entry.taskId);openModal('这一步',`<div class="entry-detail"><span class="eyebrow">${labelDate(entry.date,true)}</span><h3>${esc(entry.title)}</h3>${entry.note?`<p class="entry-note">${esc(entry.note)}</p>`:''}${entry.taskDeleted?'<p class="field-help">事项已删除，足迹仍保留。</p>':''}<div class="entry-actions">${button('重温 3D 奇迹','replay','primary',`data-id="${esc(id)}"`)}${button('撤销这一次打卡','confirm-undo','text danger',`data-id="${esc(id)}"`)}${task&&!task.deletedAt?button('删除这个事项','confirm-delete-task','text danger',`data-id="${esc(task.id)}" data-return="entry" data-entry-id="${esc(id)}"`):''}</div></div>`,'entry');}
 function confirmUndo(id){const entry=state.entries.find(e=>e.id===id);if(!entry)return;const task=state.tasks.find(t=>t.id===entry.taskId);openModal('撤销这一步',`<p>将撤销 ${esc(labelDate(entry.date))} 的「${esc(entry.title)}」及对应的 1 步，其他事项和记录都不受影响。</p><p class="field-help">${entry.taskDeleted?'事项已删除，撤销只移除此次足迹。':task?.archived?'事项已归档，如需重做请先在清单管理恢复。':'事项仍保留在清单里。'}</p><div class="modal-actions">${button('保留','entry','secondary',`data-id="${esc(id)}"`)}${button('确认撤销','undo','danger',`data-id="${esc(id)}"`)}</div>`,'undo');}
 
@@ -306,7 +335,40 @@ function showInteraction(id,replay=false){
  const epoch=dialogEpoch;
  const onComplete=async()=>{if(entry.completedAt)return;try{await commit(next=>finishInteraction(next,id));}catch(e){if(epoch===dialogEpoch)modalError(e);}};
  const mount=modal.querySelector('.modal-body');
- cleanup=current?mountCelebration(mount,{id:entry.interaction,settings:state.settings,steps:total,onComplete,onFinishFocus:focusControl,onReplay:()=>showInteraction(id,true)}):mountInteraction(mount,{kind:entry.interaction,settings:state.settings,entry,onComplete});
+ cleanup=current?mountCelebration(mount,{id:entry.interaction,settings:state.settings,steps:total,sound:prefs.sound,onSoundChange:on=>savePrefs({sound:on}),onComplete,onFinishFocus:focusControl,onReplay:()=>showInteraction(id,true)}):mountInteraction(mount,{kind:entry.interaction,settings:state.settings,entry,onComplete});
+}
+
+function preferencesMarkup(){
+ const interactionPills=[['auto','随机，不重复'],...SCENE_IDS.map(id=>[id,SCENES[id].title])];
+ return `<div class="sg-prefs">
+  <section class="sg-pref-section">
+   <h3 class="sg-pref-title">打卡后的互动</h3>
+   <div class="sg-pref-pills" role="group" aria-label="打卡后的互动">
+    ${interactionPills.map(([val,label])=>`<button type="button" class="sg-pref-pill" data-action="pref-interaction" data-value="${val}" aria-pressed="${prefs.interaction===val}">${esc(label)}</button>`).join('')}
+   </div>
+  </section>
+  <section class="sg-pref-section">
+   <h3 class="sg-pref-title">花园时段</h3>
+   <p class="sg-pref-sub">自动会跟着你的晨昏变化</p>
+   <div class="sg-pref-pills" role="group" aria-label="花园时段">
+    ${THEME_MODES.map(([val,label])=>`<button type="button" class="sg-pref-pill" data-action="pref-theme" data-value="${val}" aria-pressed="${prefs.theme===val}">${label}</button>`).join('')}
+   </div>
+  </section>
+  <section class="sg-pref-section sg-pref-switch-row">
+   <div>
+    <h3 class="sg-pref-title">互动音效</h3>
+    <p class="sg-pref-sub">iPhone 静音时不会发声</p>
+   </div>
+   <button type="button" class="sg-switch" role="switch" aria-checked="${prefs.sound}" aria-label="互动音效" data-action="pref-sound"><span></span></button>
+  </section>
+ </div>`;
+}
+function openPreferences(){openModal('设置',preferencesMarkup(),'preferences');}
+function syncPreferencesUI(){
+ modal.querySelectorAll('[data-action="pref-interaction"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===prefs.interaction)));
+ modal.querySelectorAll('[data-action="pref-theme"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===prefs.theme)));
+ const sw=modal.querySelector('[data-action="pref-sound"]');
+ if(sw)sw.setAttribute('aria-checked',String(prefs.sound));
 }
 
 function manageTasks(){
@@ -434,7 +496,11 @@ const actions={
  'month-prev':()=>setMonth(shiftMonth(visibleMonth,-1)),'month-next':()=>setMonth(shiftMonth(visibleMonth,1)),'week-prev':()=>setWeek(-1),'week-next':()=>setWeek(1),'calendar-toggle':()=>setCalendarExpanded(!calendarExpanded),'choose-date':el=>setDate(el.dataset.date),
  'new-task':newTask,'quick-task':async el=>{try{await commit(next=>addTask(next,{title:el.dataset.title,schedule:'once',startDate:localDate(),date:localDate()}));toast('已放进今天。');}catch(e){toast(errorText(e));}},
  'check-in':el=>completeTask(el.dataset.id,el.dataset.date),'task-detail':el=>taskDetails(el.dataset.id,el.dataset.date),entry:el=>entryDetails(el.dataset.id),replay:el=>showInteraction(el.dataset.id,true),'confirm-undo':el=>confirmUndo(el.dataset.id),undo:async el=>{try{await commit(next=>undoEntry(next,el.dataset.id));closeModal();toast('已撤销这一步。');}catch(e){modalError(e);}},
- personalize,'avatar-default':()=>{stopPhoto();draftAvatar=structuredClone(DEFAULT_AVATAR);updatePhotoPreview();const submit=modal.querySelector('[type="submit"]');if(submit)submit.disabled=false;},
+ personalize,preferences:openPreferences,
+ 'pref-interaction':el=>{const v=el.dataset.value;if(v==='auto'||SCENE_IDS.includes(v)){triggerHaptic();savePrefs({interaction:v});syncPreferencesUI();}},
+ 'pref-theme':el=>{const v=el.dataset.value;if(Object.hasOwn(THEME_LABELS,v)){triggerHaptic();savePrefs({theme:v});syncPreferencesUI();}},
+ 'pref-sound':()=>{triggerHaptic();savePrefs({sound:!prefs.sound});syncPreferencesUI();if(prefs.sound)playGentleChime(4);},
+ 'avatar-default':()=>{stopPhoto();draftAvatar=structuredClone(DEFAULT_AVATAR);updatePhotoPreview();const submit=modal.querySelector('[type="submit"]');if(submit)submit.disabled=false;},
  'manage-tasks':manageTasks,'confirm-delete-task':confirmDeleteTask,'cancel-delete-task':cancelDeleteTask,'delete-task':applyTaskDeletion,'archive-task':async el=>{const epoch=dialogEpoch;try{await commit(next=>archiveTask(next,el.dataset.id,el.dataset.archived==='true'));if(epoch===dialogEpoch&&modal.open)manageTasks();}catch(e){modalError(e);}},
  backup,export:()=>{try{downloadJSON(safetyData(),`星愿花园-备份-${localDate()}.json`);}catch(e){modalError(e);}},'confirm-import':async()=>{try{await restore();}catch(e){modalError(e);}},
  'confirm-migration':async()=>{try{await migrate();}catch(e){modalError(e);}},updates,'check-update':()=>{if(!updateStatus.checking&&!updateStatus.applying)void updater.check();},'apply-update':applyUpdate,'defer-update':deferUpdate,skip:()=>$('#main').focus()
