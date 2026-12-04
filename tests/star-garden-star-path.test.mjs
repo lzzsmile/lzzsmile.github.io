@@ -70,7 +70,7 @@ test('reduced motion allows same scene action and writes the celebration only on
  }finally{dispose();if(prev)globalThis.matchMedia=prev;else delete globalThis.matchMedia;}
 });
 
-test('entry point: show star path, expand tasks, durable check-in, dismiss without losing open list',async()=>{
+test('entry point: show companion stage, today tasks, durable check-in, dismiss and focus next task',async()=>{
  const doc=new EventTarget(),win=new EventTarget(),map=new Map();doc.hidden=false;doc.activeElement=null;
  const app=new Element(doc),modal=new Element(doc),toast=new Element(doc),main=new Element(doc);
  const deck=app.add('#today-panel'),heading=new Element(doc), toggle=new Element(doc),room=app.add('#main',main),next=app.add('[data-today] [data-action="check-in"]');
@@ -92,17 +92,18 @@ test('entry point: show star path, expand tasks, durable check-in, dismiss witho
  for(const [k,v] of Object.entries(stubs))Object.defineProperty(globalThis,k,{configurable:true,writable:true,value:v});
  try{
   await import('../star-garden/growth-app.mjs?star-path-fixture');
-  assert.match(app.innerHTML,/走自己的路/);assert.match(app.innerHTML,/aria-expanded="false"/);
+  assert.match(app.innerHTML,/sg-stage/);assert.match(app.innerHTML,/data-action="tap-companion"/);
+  assert.match(app.innerHTML,new RegExp('task-'+a.id));assert.match(app.innerHTML,new RegExp('task-'+b.id));
   assert.doesNotMatch(app.innerHTML,/class="tabbar"/);
-  press(doc,doc,'toggle-today');assert.match(app.innerHTML,/aria-expanded="true"/);
+  press(doc,doc,'toggle-resonance');assert.match(app.innerHTML,/is-resonating/);
+  press(doc,doc,'toggle-resonance');assert.doesNotMatch(app.innerHTML,/is-resonating/);
   const opener=press(doc,doc,'check-in',{id:a.id,date,focusKey:'task-'+a.id},app);opener.isConnected=false;
   await wait();assert.equal(JSON.parse(store.getItem(STORAGE_KEY)).entries.length,1);
   assert.equal(modal.open,true);assert.match(modal.innerHTML,/记录已保存/);
   press(doc,doc,'close');
-  assert.equal(modal.open,false);assert.match(app.innerHTML,/aria-expanded="true"/);
+  assert.equal(modal.open,false);
   assert.match(app.innerHTML,new RegExp('task-'+b.id));assert.equal(doc.activeElement,next);
   assert.equal(store.getItem('unrelated-app'),'keep');
-  press(doc,doc,'toggle-today');assert.match(app.innerHTML,/aria-expanded="false"/);
  }finally{for(const [k,v] of Object.entries(saved)){if(v)Object.defineProperty(globalThis,k,v);else delete globalThis[k];}}
 });
 test('standalone identity remains stable and iPhone layout has safe areas without disabling zoom',async()=>{
