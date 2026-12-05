@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle,WISH_COST,emptyCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from '../star-garden/home-companion.mjs';
+import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,emptyCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from '../star-garden/home-companion.mjs';
 const home={view:'today',configured:true,now:0};
 test('twelve distinct, immutable greetings only contain display text',()=>{assert.equal(HOME_ENCOURAGEMENTS.length,12);assert.equal(new Set(HOME_ENCOURAGEMENTS.map(x=>x.id)).size,12);for(const x of HOME_ENCOURAGEMENTS){assert.ok(x.text.length>=12&&x.text.length<30);assert.equal(Object.hasOwn(x,'reply'),false);assert.ok(Object.isFrozen(x));}assert.ok(Object.isFrozen(HOME_ENCOURAGEMENTS));});
 test('random choice reaches every greeting and avoids the immediately previous one',()=>{for(let i=0;i<12;i++)assert.equal(pickHomeEncouragement(null,()=>i/12).id,HOME_ENCOURAGEMENTS[i].id);for(const last of HOME_ENCOURAGEMENTS)for(const r of [0,.5,.999999,1,-1,NaN])assert.notEqual(pickHomeEncouragement(last.id,()=>r).id,last.id);});
@@ -48,6 +48,17 @@ test('milestones award starlight points and wish cards redeem without reducing s
  assert.equal(starlightSummary(7,after).available,0);
  const toggled=toggleWishFulfilled(after,voucher.id);
  assert.equal(toggled.voucher.fulfilled,true);
+ assert.equal(WISH_THEME_IDS.length,10);
+ for(const prev of WISH_THEME_IDS){
+  for(const r of [0,.33,.999])assert.notEqual(chooseWishTheme(prev,()=>r),prev);
+ }
+ // Random non-repeating theme selection when theme is omitted/auto
+ const s2={...after,bonusLumens:200};
+ const r1=redeemWishCard(s2,{text:'随机愿望一'},7,'2026-12-05T10:01:00Z',()=>0);
+ assert.ok(Object.hasOwn(WISH_THEMES,r1.voucher.theme));
+ assert.notEqual(r1.voucher.theme,voucher.theme);
+ const r2=redeemWishCard(r1.state,{text:'随机愿望二'},7,'2026-12-05T10:02:00Z',()=>0);
+ assert.notEqual(r2.voucher.theme,r1.voucher.theme);
 });
 
 test('starlight gift code encodes UTF-8 WeChat messages and claims bonus idempotently',()=>{

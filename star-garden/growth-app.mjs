@@ -6,7 +6,7 @@ import {sceneMarkup,mountInteraction} from './three-interactions.mjs';
 import {SCENES,SCENE_IDS,isNewCelebration} from './celebrations/catalog.mjs';
 import {celebrationMarkup,mountCelebration} from './celebrations/interaction.mjs';
 import {APP_VERSION,createUpdater} from './update.mjs';
-import {createHomeCompanionSession,gardenTitle,COMPANION_KEY,COMPANION_BACKUP_KEY,WISH_COST,WISH_THEMES,DEFAULT_CAPSULES,DEFAULT_WHISPERS,MOOD_OPTIONS,emptyCompanionState,validateCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from './home-companion.mjs';
+import {createHomeCompanionSession,gardenTitle,COMPANION_KEY,COMPANION_BACKUP_KEY,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,DEFAULT_CAPSULES,DEFAULT_WHISPERS,MOOD_OPTIONS,emptyCompanionState,validateCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from './home-companion.mjs';
 import {remainingToday} from './star-path.mjs';
 
 const CALENDAR_MIN='0001-01-01';
@@ -21,9 +21,9 @@ const labelDate=(date,withYear=false)=>new Date(date+'T12:00:00').toLocaleDateSt
 const scheduleName=t=>({once:'仅这一天',daily:'每天',weekdays:'周一至周五'})[t.schedule];
 const button=(text,action,cls='primary',attrs='')=>`<button type="button" class="button ${cls}" data-action="${action}" ${attrs}>${text}</button>`;
 
-let state=emptyState(),companionBox=emptyCompanionState(),prefs={interaction:'auto',theme:'auto',sound:true},storageError='',legacyRaw='',legacyError='',view='today',selectedDate=localDate(),visibleMonth=localDate().slice(0,7),weekAnchor=localDate(),calendarExpanded=false,dayWhenOpened=localDate(),cleanup=()=>{},dialogKind='',opener=null,lastPageTrigger=null,inputMethod='keyboard',suppressPop=false,mutationBusy=false,toastTimer,updateStatus={supported:'serviceWorker' in navigator},updater,updateDeferred=false,resonating=false,tapIdx=0,typeTimer=0;
+let state=emptyState(),companionBox=emptyCompanionState(),prefs={interaction:'auto',theme:'auto',wishTheme:'auto',sound:true},storageError='',legacyRaw='',legacyError='',view='today',selectedDate=localDate(),visibleMonth=localDate().slice(0,7),weekAnchor=localDate(),calendarExpanded=false,dayWhenOpened=localDate(),cleanup=()=>{},dialogKind='',opener=null,lastPageTrigger=null,inputMethod='keyboard',suppressPop=false,mutationBusy=false,toastTimer,updateStatus={supported:'serviceWorker' in navigator},updater,updateDeferred=false,resonating=false,tapIdx=0,typeTimer=0;
 const homeCompanion=createHomeCompanionSession();
-let photoController,photoCleanup,photoGeneration=0,draftAvatar,draftShirt,settingsSnapshot,importCandidate,importCompanionRaw=null,importExpected,deleteCandidate,dialogEpoch=0,hapticEl=null,wishDraftTheme='midnight-gold',postTab='receive',postBonus=0,postIcon='💌',lastGeneratedCode='',lastGeneratedSummary='';
+let photoController,photoCleanup,photoGeneration=0,draftAvatar,draftShirt,settingsSnapshot,importCandidate,importCompanionRaw=null,importExpected,deleteCandidate,dialogEpoch=0,hapticEl=null,postTab='receive',postBonus=0,postIcon='💌',lastGeneratedCode='',lastGeneratedSummary='',returnToPrefs=false;
 
 // Gentle crystal chime for companion badge taps (WebAudio, zero external assets)
 let chimeCtx=null;
@@ -42,6 +42,17 @@ function playGentleChime(noteIndex=0){
   o.connect(g).connect(chimeCtx.destination);o.start(now);o.stop(now+.95);
  }catch{}
 }
+function playSoundShowcase(){
+ if(!prefs.sound)return;
+ const notes=[0,1,2,3,5];
+ notes.forEach((n,i)=>setTimeout(()=>playGentleChime(n),i*105));
+ setTimeout(()=>playGentleChime(3),520);
+ const wave=modal.querySelector('.sg-sound-wave');
+ if(wave){
+  wave.classList.remove('is-playing');void wave.offsetWidth;wave.classList.add('is-playing');
+  setTimeout(()=>wave.classList.remove('is-playing'),1200);
+ }
+}
 function triggerHaptic(){
  try{
   navigator.vibrate?.(12);
@@ -57,6 +68,7 @@ function loadPrefs(){
   if(p&&typeof p==='object'){
    if(p.interaction==='auto'||SCENE_IDS.includes(p.interaction))prefs.interaction=p.interaction;
    if(Object.hasOwn(THEME_LABELS,p.theme))prefs.theme=p.theme;
+   if(p.wishTheme==='auto'||WISH_THEME_IDS.includes(p.wishTheme))prefs.wishTheme=p.wishTheme;
    if(typeof p.sound==='boolean')prefs.sound=p.sound;
   }
  }catch{}
@@ -72,12 +84,16 @@ function savePrefs(patch){
 }
 function prefsSummary(){
  const inter=prefs.interaction==='auto'?'随机互动':(SCENES[prefs.interaction]?.title||'随机互动');
- return `${inter} · ${THEME_LABELS[prefs.theme]||'自动'} · ${prefs.sound?'音效开':'静音'}`;
+ const card=prefs.wishTheme==='auto'?'随机心愿卡':(WISH_THEMES[prefs.wishTheme]?.label||'随机心愿卡');
+ return `${inter} · ${THEME_LABELS[prefs.theme]||'自动'} · ${card} · ${prefs.sound?'音效开':'静音'}`;
 }
-
-function applyTimeTheme(){
+function resolvedTimeTheme(mode=prefs.theme){
+ if(mode!=='auto'&&Object.hasOwn(THEME_LABELS,mode))return mode;
  const h=new Date().getHours();
- const theme=prefs.theme!=='auto'&&Object.hasOwn(THEME_LABELS,prefs.theme)?prefs.theme:(h>=5&&h<9?'dawn':h<16?'day':h<19?'dusk':'night');
+ return h>=5&&h<9?'dawn':h<16?'day':h<19?'dusk':'night';
+}
+function applyTimeTheme(){
+ const theme=resolvedTimeTheme(prefs.theme);
  if(document.documentElement?.dataset)document.documentElement.dataset.theme=theme;
  const meta=document.querySelector?.('meta[name="theme-color"]');
  if(meta)meta.content={dawn:'#2b1f38',day:'#1c3d44',dusk:'#241a35',night:'#0b1222'}[theme];
@@ -360,6 +376,58 @@ function burstCompanionBadge(){
   }
   const pool=[...companionBox.customWhispers,...DEFAULT_WHISPERS,...TAP_WHISPERS];
   typeBubble(pool[tapIdx++%pool.length]);
+ }else if(t.id==='sakura-moon'){
+  // Full moon halo & hanafuda vermilion-gold frame
+  const mg=g.createRadialGradient(W/2,260,30,W/2,260,260);
+  mg.addColorStop(0,'rgba(255,232,190,.55)');mg.addColorStop(.5,'rgba(255,180,200,.2)');mg.addColorStop(1,'rgba(255,180,200,0)');
+  g.fillStyle=mg;g.fillRect(0,0,W,700);
+  g.fillStyle='rgba(255,238,205,.82)';g.beginPath();g.arc(W/2,210,72,0,Math.PI*2);g.fill();
+  g.strokeStyle=t.border;g.lineWidth=5;g.strokeRect(54,54,W-108,H-108);
+  g.lineWidth=2;g.globalAlpha=.45;g.beginPath();g.moveTo(92,54);g.lineTo(92,H-54);g.moveTo(W-92,54);g.lineTo(W-92,H-54);g.stroke();g.globalAlpha=1;
+  for(let i=0;i<26;i++){g.save();g.translate(((i*179+80)%900)+90,((i*223+120)%1180)+120);g.rotate(i*.9);g.fillStyle='rgba(255,188,210,.32)';g.beginPath();g.ellipse(0,0,16,8,0,0,Math.PI*2);g.fill();g.restore();}
+ }else if(t.id==='ocean-whale'){
+  // Bioluminescent waves & starlight whale silhouette
+  g.fillStyle='rgba(124,232,255,.14)';g.beginPath();g.moveTo(0,1120);g.bezierCurveTo(320,1040,720,1200,W,1100);g.lineTo(W,H);g.lineTo(0,H);g.closePath();g.fill();
+  g.fillStyle='rgba(124,232,255,.22)';g.beginPath();g.moveTo(0,1220);g.bezierCurveTo(360,1150,740,1290,W,1200);g.lineTo(W,H);g.lineTo(0,H);g.closePath();g.fill();
+  for(let i=0;i<30;i++){g.strokeStyle='rgba(210,247,255,.32)';g.lineWidth=2;g.beginPath();g.arc(((i*191+70)%920)+80,((i*241+90)%1220)+110,6+(i%4)*5,0,Math.PI*2);g.stroke();}
+  g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(56,56,W-112,H-112);
+ }else if(t.id==='cyber-prism'){
+  // Holographic neon boarding pass with side notches
+  const ng=g.createLinearGradient(0,0,W,H);ng.addColorStop(0,'#a4f9ff');ng.addColorStop(.5,'#ff9df2');ng.addColorStop(1,'#ffd08a');
+  g.strokeStyle=ng;g.lineWidth=5;g.beginPath();
+  g.moveTo(56,56);g.lineTo(W-56,56);g.lineTo(W-56,670);g.arc(W-56,720,44,-Math.PI/2,Math.PI/2,true);g.lineTo(W-56,H-56);
+  g.lineTo(56,H-56);g.lineTo(56,764);g.arc(56,720,44,Math.PI/2,-Math.PI/2,true);g.closePath();g.stroke();
+  for(let i=0;i<24;i++){drawFourPointStar(g,((i*187+90)%900)+90,((i*233+90)%1240)+100,10+(i%3)*5,i%2?'rgba(164,249,255,.35)':'rgba(255,157,242,.35)');}
+ }else if(t.id==='amber-lantern'){
+  // Warm floating paper lanterns & classical key corners
+  for(const [lx,ly,s] of [[210,280,1],[860,340,.85],[180,1040,.75],[890,980,.95],[540,150,.7]]){
+   const lg=g.createRadialGradient(lx,ly,8,lx,ly,85*s);lg.addColorStop(0,'rgba(255,220,130,.55)');lg.addColorStop(1,'rgba(255,160,80,0)');
+   g.fillStyle=lg;g.beginPath();g.arc(lx,ly,85*s,0,Math.PI*2);g.fill();
+   g.fillStyle='rgba(255,214,132,.85)';g.fillRect(lx-22*s,ly-30*s,44*s,58*s);
+  }
+  g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(54,54,W-108,H-108);
+  g.lineWidth=2;g.globalAlpha=.55;g.strokeRect(74,74,W-148,H-148);g.globalAlpha=1;
+ }else if(t.id==='crystal-snow'){
+  // 6-fold geometric snowflake mandala
+  g.save();g.translate(W/2,H*.48);g.strokeStyle=t.border;g.globalAlpha=.28;g.lineWidth=3;
+  for(let k=0;k<6;k++){g.rotate(Math.PI/3);g.beginPath();g.moveTo(0,0);g.lineTo(0,-380);g.moveTo(0,-240);g.lineTo(-54,-290);g.moveTo(0,-240);g.lineTo(54,-290);g.stroke();}
+  g.restore();
+  for(let i=0;i<36;i++){drawFourPointStar(g,((i*173+80)%920)+80,((i*229+90)%1240)+100,8+(i%3)*4,'rgba(238,248,255,.45)');}
+  g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(56,56,W-112,H-112);
+ }else if(t.id==='sunlit-garden'){
+  // Sunbeams & botanical glasshouse arch
+  const sg=g.createLinearGradient(0,0,W*.8,H*.8);sg.addColorStop(0,'rgba(255,244,175,.28)');sg.addColorStop(.5,'rgba(232,220,141,.06)');sg.addColorStop(1,'rgba(232,220,141,0)');
+  g.fillStyle=sg;g.fillRect(0,0,W,H);
+  g.strokeStyle=t.border;g.lineWidth=4;g.beginPath();g.moveTo(64,H-64);g.lineTo(64,420);g.arc(W/2,420,(W-128)/2,Math.PI,0,false);g.lineTo(W-64,H-64);g.closePath();g.stroke();
+  for(let i=0;i<24;i++){drawFourPointStar(g,((i*193+90)%900)+90,((i*211+110)%1200)+110,7+(i%3)*4,'rgba(255,246,204,.4)');}
+ }else if(t.id==='galaxy-nebula'){
+  // Cosmic swirl & twin meteors
+  const cg=g.createRadialGradient(W/2,H*.45,30,W/2,H*.45,480);cg.addColorStop(0,'rgba(226,184,255,.32)');cg.addColorStop(.55,'rgba(110,48,180,.18)');cg.addColorStop(1,'rgba(13,8,33,0)');
+  g.fillStyle=cg;g.fillRect(0,0,W,H);
+  g.strokeStyle='rgba(255,226,184,.72)';g.lineWidth=3;
+  g.beginPath();g.moveTo(220,160);g.lineTo(110,270);g.moveTo(920,240);g.lineTo(790,370);g.stroke();
+  g.strokeStyle=t.border;g.lineWidth=3.5;g.setLineDash([16,10]);g.strokeRect(56,56,W-112,H-112);g.setLineDash([]);
+  for(let i=0;i<44;i++){drawFourPointStar(g,((i*167+60)%960)+60,((i*241+70)%1300)+70,6+(i%3)*4,'rgba(255,232,200,.42)');}
  }else{
   toast(`${state.settings.companion||'星伴'}：我一直都在。`);
  }
@@ -462,7 +530,7 @@ function setCalendarExpanded(expanded){
  render();const toggle=app.querySelector('[data-focus-key="calendar-toggle"]');focusControl(toggle);if(inputMethod==='keyboard')toggle.scrollIntoView({block:'nearest'});
 }
 function openModal(title,body,kind='',wide=false){dialogEpoch++;const wasOpen=modal.open;cleanup();cleanup=()=>{};stopPhoto();if(!wasOpen){opener=lastPageTrigger||rememberFocus(document.activeElement);lastPageTrigger=null;history.pushState({growthDialog:true},'',location.href);}dialogKind=kind;modal.className=wide==='celebration'?'celebration-dialog':wide?'interaction-dialog':'';modal.innerHTML=`<div class="modal-top"><h2 id="modal-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="modal-body">${body}</div><p class="modal-error" role="alert"></p>`;if(inputMethod==='pointer')modal.querySelector('[autofocus]')?.removeAttribute('autofocus');if(!wasOpen)modal.showModal();document.body.classList.add('modal-open');modal.scrollTop=0;const initial=(inputMethod==='keyboard'&&modal.querySelector('[autofocus]'))||modal.querySelector('.modal-top button');focusControl(initial);}
-function closeModal(fromHistory=false){if(!modal.open)return;const wasCheckin=dialogKind==='interaction'&&modal.hasAttribute('data-new-checkin');modal.removeAttribute?.('data-new-checkin');dialogEpoch++;cleanup();cleanup=()=>{};stopPhoto();lastGeneratedCode='';lastGeneratedSummary='';modal.close();modal.innerHTML='';dialogKind='';importCandidate=null;importCompanionRaw=null;deleteCandidate=null;document.body.classList.remove('modal-open');if(syncHomeCompanion())renderHomeGreeting();if(!fromHistory&&history.state?.growthDialog){suppressPop=true;history.back();}focusControl(wasCheckin&&view==='today'?(app.querySelector('[data-today] [data-action="check-in"]')||app.querySelector('[data-focus-key="new-task"]')||pageFocusTarget(opener)):pageFocusTarget(opener));opener=null;}
+function closeModal(fromHistory=false){if(!modal.open)return;if(!fromHistory&&returnToPrefs&&dialogKind!=='preferences'){returnToPrefs=false;openPreferences();return;}returnToPrefs=false;const wasCheckin=dialogKind==='interaction'&&modal.hasAttribute('data-new-checkin');modal.removeAttribute?.('data-new-checkin');dialogEpoch++;cleanup();cleanup=()=>{};stopPhoto();lastGeneratedCode='';lastGeneratedSummary='';modal.close();modal.innerHTML='';dialogKind='';importCandidate=null;importCompanionRaw=null;deleteCandidate=null;document.body.classList.remove('modal-open');if(syncHomeCompanion())renderHomeGreeting();if(!fromHistory&&history.state?.growthDialog){suppressPop=true;history.back();}focusControl(wasCheckin&&view==='today'?(app.querySelector('[data-today] [data-action="check-in"]')||app.querySelector('[data-focus-key="new-task"]')||pageFocusTarget(opener)):pageFocusTarget(opener));opener=null;}
 function newTask(){openModal('添加小事',`<form id="task-form"><label>想做的事<input name="title" maxlength="60" placeholder="比如，读书 10 分钟" required autofocus></label><label>备注 <span>可选</span><input name="note" maxlength="300" placeholder="一句小提醒"></label><label>日期<input type="date" name="startDate" value="${activeDate()}" required></label><fieldset class="repeat-options"><legend>重复</legend>${[['once','仅这一天'],['daily','每天'],['weekdays','周一至周五']].map(([value,label],i)=>`<label><input type="radio" name="schedule" value="${value}" ${i===0?'checked':''}><span>${label}</span></label>`).join('')}</fieldset><button class="button primary full-width" type="submit">放进清单</button></form>`,'task');}
 async function completeTask(id,date=activeDate()){if(view==='today'&&date!==localDate()){closeModal();render();toast('新的一天已经开始，请重新选择。');return;}const epoch=dialogEpoch,openedView=view,prevTotal=state.entries.length;try{triggerHaptic();const preferred=prefs.interaction==='auto'?null:prefs.interaction;const entry=await commit(next=>checkIn(next,id,date,'',new Date(),Math.random,preferred));const ms=newlyReachedMilestone(prevTotal,state.entries.length);if(epoch===dialogEpoch&&view===openedView){showInteraction(entry.id);if(ms)setTimeout(()=>toast(`${ms.icon} 达成里程碑「${ms.title}」，获得 +${ms.reward} 星光！`),600);}else toast(ms?`已保存 · 达成「${ms.title}」+${ms.reward} 星光！`:'这一步已保存。');}catch(e){toast(errorText(e));}}
 function entryDetails(id){const entry=state.entries.find(e=>e.id===id);if(!entry){toast('这条记录已在其他页面更改。');return;}const task=state.tasks.find(t=>t.id===entry.taskId);openModal('这一步',`<div class="entry-detail"><span class="eyebrow">${labelDate(entry.date,true)}</span><h3>${esc(entry.title)}</h3>${entry.note?`<p class="entry-note">${esc(entry.note)}</p>`:''}${entry.taskDeleted?'<p class="field-help">事项已删除，足迹仍保留。</p>':''}<div class="entry-actions">${button('重温 3D 奇迹','replay','primary',`data-id="${esc(id)}"`)}${button('撤销这一次打卡','confirm-undo','text danger',`data-id="${esc(id)}"`)}${task&&!task.deletedAt?button('删除这个事项','confirm-delete-task','text danger',`data-id="${esc(task.id)}" data-return="entry" data-entry-id="${esc(id)}"`):''}</div></div>`,'entry');}
@@ -532,14 +600,8 @@ function openWishHouse(){
   </div>
   <form id="wish-form" class="sg-wish-form">
    <label>写下你想实现的愿望<textarea name="wishText" rows="2" maxlength="100" placeholder="比如：周末带我去吃草莓蛋糕 / 今晚帮我捏肩 20 分钟…" ${lumens.canRedeem?'required':''}></textarea></label>
-   <div class="sg-theme-grid" role="group" aria-label="心愿卡样式">
-    ${Object.values(WISH_THEMES).map(t=>`<button type="button" class="sg-theme-card sg-theme-card-${t.id}" data-action="pick-wish-theme" data-theme="${t.id}" aria-pressed="${wishDraftTheme===t.id}" style="--tb1:${t.bg[0]};--tb2:${t.bg[1]};--tb3:${t.bg[2]};--tbd:${t.border}">
-     <span class="sg-theme-emo" aria-hidden="true">${t.icon}</span>
-     <b>${t.label}</b>
-     <small>${t.subtitle}</small>
-    </button>`).join('')}
-   </div>
-   <button type="submit" class="button primary full-width" ${lumens.canRedeem?'':'disabled'}>${lumens.canRedeem?`消耗 ${WISH_COST} 星光 · 生成心愿卡`:`还差 ${WISH_COST-lumens.available} 星光可兑换`}</button>
+   <p class="sg-wish-mode-note">${prefs.wishTheme==='auto'?'✦ 每次兑换随机抽取 10 款限定心愿卡（不重复）':`✦ 当前心愿卡：${WISH_THEMES[prefs.wishTheme]?.icon||''} ${WISH_THEMES[prefs.wishTheme]?.label||''}`}</p>
+   <button type="submit" class="button primary full-width" ${lumens.canRedeem?'':'disabled'}>${lumens.canRedeem?`消耗 ${WISH_COST} 星光 · 抽取心愿卡`:`还差 ${WISH_COST-lumens.available} 星光可兑换`}</button>
   </form>
   ${companionBox.wishes.length?`<div class="sg-wish-history"><h3>我的心愿卡（点击查看与截图）</h3><div class="sg-wish-list">${companionBox.wishes.map(w=>`<button type="button" class="sg-wish-item ${w.fulfilled?'is-fulfilled':''}" data-action="open-voucher" data-id="${esc(w.id)}"><div><strong>${esc(w.text)}</strong><small>${esc(w.serial)} · ${w.createdAt.slice(0,10)}</small></div><span class="sg-wish-tag">${w.fulfilled?'已兑现 💛':'查看凭证 ›'}</span></button>`).join('')}</div></div>`:''}
  </div>`,'wish-house');
@@ -554,7 +616,6 @@ function voucherDecor(themeId){
    <polygon points="28,12 292,12 308,28 308,392 292,408 28,408 12,392 12,28" fill="none" stroke="rgba(126,242,217,.58)" stroke-width="1.3"/>
    <polygon points="35,20 285,20 300,35 300,385 285,400 35,400 20,385 20,35" fill="none" stroke="rgba(200,255,243,.24)" stroke-width=".9"/>
    <path d="M160 32l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z" fill="#c8fff3" opacity=".9"/>
-   <path d="M44 58l2 5 5 2-5 2-2 5-2-5-5-2 5-2ZM276 352l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5Z" fill="#7ef2d9" opacity=".75"/>
   </svg>`;
  }
  if(themeId==='rose-dawn'){
@@ -566,10 +627,74 @@ function voucherDecor(themeId){
    <g fill="none" stroke="#ffc6d7" stroke-width="1.3" opacity=".82">
     <path d="M126 32 Q144 20 160 28 Q176 20 194 32"/>
     <circle cx="160" cy="27" r="4.5" fill="#ff9ebb" stroke="#ffe5ee"/>
-    <circle cx="145" cy="26" r="2.2" fill="#ffd9e6"/>
-    <circle cx="175" cy="26" r="2.2" fill="#ffd9e6"/>
    </g>
-   <g fill="#ffc6d7" opacity=".55"><circle cx="38" cy="386" r="3"/><circle cx="282" cy="386" r="3"/></g>
+  </svg>`;
+ }
+ if(themeId==='sakura-moon'){
+  return `<div class="sg-v-fullmoon" aria-hidden="true"></div>
+  <div class="sg-v-petals sg-v-sakura-fall" aria-hidden="true"><i>🌸</i><i>💮</i><i>🌸</i><i>🌸</i><i>💮</i><i>🌸</i></div>
+  <svg class="sg-v-corners" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <rect x="14" y="14" width="292" height="392" rx="6" fill="none" stroke="rgba(255,180,200,.62)" stroke-width="2"/>
+   <line x1="28" y1="14" x2="28" y2="406" stroke="rgba(255,228,204,.35)" stroke-width="1"/>
+   <line x1="292" y1="14" x2="292" y2="406" stroke="rgba(255,228,204,.35)" stroke-width="1"/>
+  </svg>`;
+ }
+ if(themeId==='ocean-whale'){
+  return `<div class="sg-v-sea-glow" aria-hidden="true"></div>
+  <svg class="sg-v-whale-svg" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <path class="sg-v-wave-a" d="M-20 342 Q60 320 140 342 T340 338 V430 H-20Z" fill="rgba(124,232,255,.14)"/>
+   <path class="sg-v-wave-b" d="M-20 364 Q80 346 180 366 T340 360 V430 H-20Z" fill="rgba(124,232,255,.22)"/>
+   <path class="sg-v-whale-body" d="M88 122 C112 96 174 92 214 112 C230 120 242 114 252 102 C250 116 244 126 232 132 C244 136 250 144 252 154 C240 146 226 142 210 144 C168 152 112 146 88 122Z" fill="rgba(124,232,255,.2)" stroke="rgba(210,247,255,.6)" stroke-width="1.2"/>
+   <circle cx="122" cy="118" r="2.2" fill="#d2f7ff"/>
+   <rect x="16" y="16" width="288" height="388" rx="18" fill="none" stroke="rgba(124,232,255,.45)" stroke-width="1.2"/>
+  </svg>
+  <div class="sg-v-bubbles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>`;
+ }
+ if(themeId==='cyber-prism'){
+  return `<div class="sg-v-holo-ring" aria-hidden="true"></div>
+  <div class="sg-v-prism-sheen" aria-hidden="true"></div>
+  <svg class="sg-v-corners" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <path d="M16 16 H304 V194 A14 14 0 0 0 304 226 V404 H16 V226 A14 14 0 0 0 16 194 Z" fill="none" stroke="rgba(164,249,255,.7)" stroke-width="1.6"/>
+   <line x1="28" y1="210" x2="292" y2="210" stroke="rgba(255,157,242,.35)" stroke-width="1" stroke-dasharray="6 6"/>
+  </svg>`;
+ }
+ if(themeId==='amber-lantern'){
+  return `<div class="sg-v-lantern-sky" aria-hidden="true"><span>🏮</span><span>🏮</span><span>🏮</span><span>🏮</span><span>🏮</span></div>
+  <svg class="sg-v-corners" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <rect x="14" y="14" width="292" height="392" rx="10" fill="none" stroke="rgba(255,208,123,.65)" stroke-width="1.6"/>
+   <path d="M24 44 V24 H44 V36 H32 M296 44 V24 H276 V36 H288 M24 376 V396 H44 V384 H32 M296 376 V396 H276 V384 H288" fill="none" stroke="#ffd07b" stroke-width="1.6"/>
+  </svg>`;
+ }
+ if(themeId==='crystal-snow'){
+  return `<div class="sg-v-prism-sheen" aria-hidden="true"></div>
+  <svg class="sg-v-snow-mandala" viewBox="0 0 240 240" aria-hidden="true">
+   <g stroke="#cce8ff" stroke-width="1.2" opacity=".45" fill="none">
+    <line x1="120" y1="12" x2="120" y2="228"/><line x1="26" y1="66" x2="214" y2="174"/><line x1="214" y1="66" x2="26" y2="174"/>
+    <polygon points="120,38 190,79 190,161 120,202 50,161 50,79"/>
+    <polygon points="120,68 165,94 165,146 120,172 75,146 75,94"/>
+   </g>
+  </svg>
+  <div class="sg-v-petals sg-v-snow-fall" aria-hidden="true"><i>❄</i><i>✦</i><i>❄</i><i>✧</i><i>❄</i><i>✦</i></div>
+  <svg class="sg-v-corners" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <rect x="16" y="16" width="288" height="388" rx="16" fill="none" stroke="rgba(204,232,255,.58)" stroke-width="1.4"/>
+  </svg>`;
+ }
+ if(themeId==='sunlit-garden'){
+  return `<div class="sg-v-sunbeams" aria-hidden="true"></div>
+  <div class="sg-v-petals sg-v-butterflies" aria-hidden="true"><i>🦋</i><i>✨</i><i>🌿</i><i>🦋</i><i>✨</i><i>🌸</i></div>
+  <svg class="sg-v-arch-svg" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <path d="M18 402 V124 C18 44 102 18 160 18 C218 18 302 44 302 124 V402 Z" fill="none" stroke="rgba(232,220,141,.68)" stroke-width="1.6"/>
+   <line x1="160" y1="18" x2="160" y2="80" stroke="rgba(232,220,141,.35)" stroke-width="1"/>
+   <path d="M52 106 H268" stroke="rgba(232,220,141,.28)" stroke-width="1"/>
+  </svg>`;
+ }
+ if(themeId==='galaxy-nebula'){
+  return `<div class="sg-v-nebula-spin" aria-hidden="true"></div>
+  <div class="sg-v-meteors" aria-hidden="true"><i></i><i></i></div>
+  <svg class="sg-v-corners" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <rect x="16" y="16" width="288" height="388" rx="20" fill="none" stroke="rgba(226,184,255,.55)" stroke-width="1.4" stroke-dasharray="8 4"/>
+   <ellipse cx="160" cy="40" rx="28" ry="8" fill="none" stroke="#ffe2b8" stroke-width="1.3" transform="rotate(-14 160 40)"/>
+   <circle cx="160" cy="40" r="9" fill="#e2b8ff" opacity=".88"/>
   </svg>`;
  }
  return `<div class="sg-v-foil" aria-hidden="true"></div>
@@ -590,48 +715,52 @@ function voucherDecor(themeId){
 
 function triggerVoucherBurst(themeId){
  const card=modal.querySelector('.sg-voucher');if(!card)return;
+ const t=WISH_THEMES[themeId]||WISH_THEMES['midnight-gold'];
  card.classList.remove('is-sparking');void card.offsetWidth;card.classList.add('is-sparking');
- if(themeId==='aurora-jade'){[2,4,5].forEach((n,i)=>setTimeout(()=>playGentleChime(n),i*90));}
- else if(themeId==='rose-dawn'){[0,2,3].forEach((n,i)=>setTimeout(()=>playGentleChime(n),i*100));}
- else {[0,2,4,5].forEach((n,i)=>setTimeout(()=>playGentleChime(n),i*75));}
- const syms=themeId==='aurora-jade'?['❖','❄️','✨','💎','✦','💫']:themeId==='rose-dawn'?['🌸','🌹','💖','✨','🤍','✿']:['✦','✨','🌟','🪐','💛','💫'];
- for(let i=0;i<10;i++){
+ const idx=WISH_THEME_IDS.indexOf(t.id);
+ const chord=[idx%3,(idx+2)%5,(idx+4)%6];
+ chord.forEach((n,i)=>setTimeout(()=>playGentleChime(n),i*85));
+ const syms=t.sparks||['✦','✨','🌟','💛'];
+ for(let i=0;i<12;i++){
   setTimeout(()=>{
    if(!card.isConnected)return;
    const p=document.createElement('span');p.className='sg-vfx-particle sg-v-spark';
    p.textContent=syms[i%syms.length];
-   p.style.left=`${14+Math.random()*72}%`;p.style.top=`${20+Math.random()*64}%`;
-   p.style.setProperty('--dx',`${Math.round((Math.random()-.5)*70)}px`);
-   p.style.setProperty('--dy',`${-42-Math.round(Math.random()*46)}px`);
-   card.append(p);setTimeout(()=>p.remove(),1300);
-  },i*55);
+   p.style.left=`${12+Math.random()*76}%`;p.style.top=`${18+Math.random()*66}%`;
+   p.style.setProperty('--dx',`${Math.round((Math.random()-.5)*76)}px`);
+   p.style.setProperty('--dy',`${-44-Math.round(Math.random()*50)}px`);
+   card.append(p);setTimeout(()=>p.remove(),1350);
+  },i*50);
  }
+}
+
+function voucherCardHTML(v,t){
+ const toName=esc(state.settings.recipient||'最爱的你');
+ const fromName=esc(state.settings.companion||'星伴');
+ return `<article class="sg-voucher sg-voucher-${t.id}" data-action="spark-voucher" data-theme="${t.id}" style="--vb1:${t.bg[0]};--vb2:${t.bg[1]};--vb3:${t.bg[2]};--vborder:${t.border};--vaccent:${t.accent}">
+  ${voucherDecor(t.id)}
+  <div class="sg-voucher-frame">
+   <div class="sg-voucher-crest">${t.crest}</div>
+   <h3 class="sg-voucher-heading">${t.heading}</h3>
+   <div class="sg-voucher-to">许愿人 · ${toName}</div>
+   <blockquote class="sg-voucher-wish">${t.id==='rose-dawn'||t.id==='sakura-moon'?`“ ${esc(v.text)} ”`:`「${esc(v.text)}」`}</blockquote>
+   <div class="sg-voucher-sign">
+    <span class="sg-voucher-av">${companion(state.settings,'hug',{medallion:false})}</span>
+    <div><b>专属兑现人：${fromName}</b><small>${v.createdAt.slice(0,10)} · ${esc(v.serial)}</small></div>
+   </div>
+   <div class="sg-voucher-seal-wrap">
+    <span class="sg-voucher-stamp" aria-hidden="true">${t.emblem}</span>
+    <span class="sg-voucher-seal">${v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭截图微信兑现`}</span>
+   </div>
+  </div>
+ </article>`;
 }
 
 function openWishVoucher(id){
  const v=companionBox.wishes.find(w=>w.id===id);if(!v)return;
  const t=WISH_THEMES[v.theme]||WISH_THEMES['midnight-gold'];
- const toName=esc(state.settings.recipient||'最爱的你');
- const fromName=esc(state.settings.companion||'星伴');
- const emblem=v.theme==='aurora-jade'?'❖':v.theme==='rose-dawn'?'♥':'✦';
  openModal('星光心愿凭证卡',`<div class="sg-voucher-wrap">
-  <article class="sg-voucher sg-voucher-${t.id}" data-action="spark-voucher" data-theme="${t.id}" style="--vb1:${t.bg[0]};--vb2:${t.bg[1]};--vb3:${t.bg[2]};--vborder:${t.border};--vaccent:${t.accent}">
-   ${voucherDecor(t.id)}
-   <div class="sg-voucher-frame">
-    <div class="sg-voucher-crest">${t.crest}</div>
-    <h3 class="sg-voucher-heading">${t.id==='rose-dawn'?'星 愿 花 笺':t.id==='aurora-jade'?'极 光 誓 约 卡':'星 夜 许 愿 契'}</h3>
-    <div class="sg-voucher-to">许愿人 · ${toName}</div>
-    <blockquote class="sg-voucher-wish">${t.id==='rose-dawn'?`“ ${esc(v.text)} ”`:`「${esc(v.text)}」`}</blockquote>
-    <div class="sg-voucher-sign">
-     <span class="sg-voucher-av">${companion(state.settings,'hug',{medallion:false})}</span>
-     <div><b>专属兑现人：${fromName}</b><small>${v.createdAt.slice(0,10)} · ${esc(v.serial)}</small></div>
-    </div>
-    <div class="sg-voucher-seal-wrap">
-     <span class="sg-voucher-stamp" aria-hidden="true">${emblem}</span>
-     <span class="sg-voucher-seal">${v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭截图微信兑现`}</span>
-    </div>
-   </div>
-  </article>
+  ${voucherCardHTML(v,t)}
   <div class="sg-voucher-actions">
    ${button('保存高清心愿卡图片','save-voucher-png','primary full-width',`data-id="${esc(v.id)}"`)}
    <div class="modal-actions">
@@ -641,6 +770,33 @@ function openWishVoucher(id){
   </div>
  </div>`,'voucher');
  setTimeout(()=>triggerVoucherBurst(t.id),80);
+}
+
+function openWishPreview(themeId){
+ const id=themeId&&Object.hasOwn(WISH_THEMES,themeId)?themeId:chooseWishTheme(null);
+ const t=WISH_THEMES[id];
+ const sample={text:'周末一起去看场日落电影，再吃一份草莓蛋糕',serial:'SG-PREVIEW-01',createdAt:localDate()+'T12:00:00Z',fulfilled:false};
+ returnToPrefs=true;
+ openModal(`预览心愿卡 · ${t.label}`,`<div class="sg-voucher-wrap">
+  ${voucherCardHTML(sample,t)}
+  <div class="sg-voucher-actions">
+   <div class="modal-actions">
+    ${button('再看特效 ✨','spark-voucher','secondary',`data-theme="${t.id}"`)}
+    ${button('返回设置','close','primary')}
+   </div>
+  </div>
+ </div>`,'voucher-preview');
+ setTimeout(()=>triggerVoucherBurst(t.id),80);
+}
+
+function openInteractionPreview(sceneId){
+ const id=sceneId&&isNewCelebration(sceneId)?sceneId:SCENE_IDS[Math.floor(Math.random()*SCENE_IDS.length)];
+ const sc=SCENES[id],total=stats(state,localDate()).total;
+ returnToPrefs=true;
+ const body=celebrationMarkup(id,{id:'',title:sc.title},{replay:true,settings:state.settings,steps:total,allowNote:false,badgeText:'互动预览'});
+ openModal(sc.title,body,'interaction','celebration');
+ const mount=modal.querySelector('.modal-body');
+ cleanup=mountCelebration(mount,{id,settings:state.settings,steps:total,sound:prefs.sound,onSoundChange:on=>savePrefs({sound:on}),onComplete:()=>{},onFinishFocus:focusControl,onReplay:()=>openInteractionPreview(id)});
 }
 
 function wrapCanvasLines(ctx,text,maxWidth){
@@ -708,6 +864,58 @@ function saveVoucherPNG(id){
   g.save();g.fillStyle='#ff9ebb';
   for(let k=0;k<5;k++){const a=k*Math.PI*2/5;g.beginPath();g.arc(W/2+Math.cos(a)*14,132+Math.sin(a)*14,11,0,Math.PI*2);g.fill();}
   g.fillStyle='#fff3d6';g.beginPath();g.arc(W/2,132,7,0,Math.PI*2);g.fill();g.restore();
+ }else if(t.id==='sakura-moon'){
+  // Full moon halo & hanafuda vermilion-gold frame
+  const mg=g.createRadialGradient(W/2,260,30,W/2,260,260);
+  mg.addColorStop(0,'rgba(255,232,190,.55)');mg.addColorStop(.5,'rgba(255,180,200,.2)');mg.addColorStop(1,'rgba(255,180,200,0)');
+  g.fillStyle=mg;g.fillRect(0,0,W,700);
+  g.fillStyle='rgba(255,238,205,.82)';g.beginPath();g.arc(W/2,210,72,0,Math.PI*2);g.fill();
+  g.strokeStyle=t.border;g.lineWidth=5;g.strokeRect(54,54,W-108,H-108);
+  g.lineWidth=2;g.globalAlpha=.45;g.beginPath();g.moveTo(92,54);g.lineTo(92,H-54);g.moveTo(W-92,54);g.lineTo(W-92,H-54);g.stroke();g.globalAlpha=1;
+  for(let i=0;i<26;i++){g.save();g.translate(((i*179+80)%900)+90,((i*223+120)%1180)+120);g.rotate(i*.9);g.fillStyle='rgba(255,188,210,.32)';g.beginPath();g.ellipse(0,0,16,8,0,0,Math.PI*2);g.fill();g.restore();}
+ }else if(t.id==='ocean-whale'){
+  // Bioluminescent waves & starlight whale silhouette
+  g.fillStyle='rgba(124,232,255,.14)';g.beginPath();g.moveTo(0,1120);g.bezierCurveTo(320,1040,720,1200,W,1100);g.lineTo(W,H);g.lineTo(0,H);g.closePath();g.fill();
+  g.fillStyle='rgba(124,232,255,.22)';g.beginPath();g.moveTo(0,1220);g.bezierCurveTo(360,1150,740,1290,W,1200);g.lineTo(W,H);g.lineTo(0,H);g.closePath();g.fill();
+  for(let i=0;i<30;i++){g.strokeStyle='rgba(210,247,255,.32)';g.lineWidth=2;g.beginPath();g.arc(((i*191+70)%920)+80,((i*241+90)%1220)+110,6+(i%4)*5,0,Math.PI*2);g.stroke();}
+  g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(56,56,W-112,H-112);
+ }else if(t.id==='cyber-prism'){
+  // Holographic neon boarding pass with side notches
+  const ng=g.createLinearGradient(0,0,W,H);ng.addColorStop(0,'#a4f9ff');ng.addColorStop(.5,'#ff9df2');ng.addColorStop(1,'#ffd08a');
+  g.strokeStyle=ng;g.lineWidth=5;g.beginPath();
+  g.moveTo(56,56);g.lineTo(W-56,56);g.lineTo(W-56,670);g.arc(W-56,720,44,-Math.PI/2,Math.PI/2,true);g.lineTo(W-56,H-56);
+  g.lineTo(56,H-56);g.lineTo(56,764);g.arc(56,720,44,Math.PI/2,-Math.PI/2,true);g.closePath();g.stroke();
+  for(let i=0;i<24;i++){drawFourPointStar(g,((i*187+90)%900)+90,((i*233+90)%1240)+100,10+(i%3)*5,i%2?'rgba(164,249,255,.35)':'rgba(255,157,242,.35)');}
+ }else if(t.id==='amber-lantern'){
+  // Warm floating paper lanterns & classical key corners
+  for(const [lx,ly,s] of [[210,280,1],[860,340,.85],[180,1040,.75],[890,980,.95],[540,150,.7]]){
+   const lg=g.createRadialGradient(lx,ly,8,lx,ly,85*s);lg.addColorStop(0,'rgba(255,220,130,.55)');lg.addColorStop(1,'rgba(255,160,80,0)');
+   g.fillStyle=lg;g.beginPath();g.arc(lx,ly,85*s,0,Math.PI*2);g.fill();
+   g.fillStyle='rgba(255,214,132,.85)';g.fillRect(lx-22*s,ly-30*s,44*s,58*s);
+  }
+  g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(54,54,W-108,H-108);
+  g.lineWidth=2;g.globalAlpha=.55;g.strokeRect(74,74,W-148,H-148);g.globalAlpha=1;
+ }else if(t.id==='crystal-snow'){
+  // 6-fold geometric snowflake mandala
+  g.save();g.translate(W/2,H*.48);g.strokeStyle=t.border;g.globalAlpha=.28;g.lineWidth=3;
+  for(let k=0;k<6;k++){g.rotate(Math.PI/3);g.beginPath();g.moveTo(0,0);g.lineTo(0,-380);g.moveTo(0,-240);g.lineTo(-54,-290);g.moveTo(0,-240);g.lineTo(54,-290);g.stroke();}
+  g.restore();
+  for(let i=0;i<36;i++){drawFourPointStar(g,((i*173+80)%920)+80,((i*229+90)%1240)+100,8+(i%3)*4,'rgba(238,248,255,.45)');}
+  g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(56,56,W-112,H-112);
+ }else if(t.id==='sunlit-garden'){
+  // Sunbeams & botanical glasshouse arch
+  const sg=g.createLinearGradient(0,0,W*.8,H*.8);sg.addColorStop(0,'rgba(255,244,175,.28)');sg.addColorStop(.5,'rgba(232,220,141,.06)');sg.addColorStop(1,'rgba(232,220,141,0)');
+  g.fillStyle=sg;g.fillRect(0,0,W,H);
+  g.strokeStyle=t.border;g.lineWidth=4;g.beginPath();g.moveTo(64,H-64);g.lineTo(64,420);g.arc(W/2,420,(W-128)/2,Math.PI,0,false);g.lineTo(W-64,H-64);g.closePath();g.stroke();
+  for(let i=0;i<24;i++){drawFourPointStar(g,((i*193+90)%900)+90,((i*211+110)%1200)+110,7+(i%3)*4,'rgba(255,246,204,.4)');}
+ }else if(t.id==='galaxy-nebula'){
+  // Cosmic swirl & twin meteors
+  const cg=g.createRadialGradient(W/2,H*.45,30,W/2,H*.45,480);cg.addColorStop(0,'rgba(226,184,255,.32)');cg.addColorStop(.55,'rgba(110,48,180,.18)');cg.addColorStop(1,'rgba(13,8,33,0)');
+  g.fillStyle=cg;g.fillRect(0,0,W,H);
+  g.strokeStyle='rgba(255,226,184,.72)';g.lineWidth=3;
+  g.beginPath();g.moveTo(220,160);g.lineTo(110,270);g.moveTo(920,240);g.lineTo(790,370);g.stroke();
+  g.strokeStyle=t.border;g.lineWidth=3.5;g.setLineDash([16,10]);g.strokeRect(56,56,W-112,H-112);g.setLineDash([]);
+  for(let i=0;i<44;i++){drawFourPointStar(g,((i*167+60)%960)+60,((i*241+70)%1300)+70,6+(i%3)*4,'rgba(255,232,200,.42)');}
  }else{
   // Midnight Gold Astrolabe & art-deco corner brackets
   g.save();g.translate(W/2,H*.48);g.strokeStyle=t.border;
@@ -732,7 +940,7 @@ function saveVoucherPNG(id){
  g.fillText(t.crest,W/2,216);
  g.font='700 54px -apple-system,"PingFang SC",sans-serif';
  g.fillStyle='#ffffff';
- g.fillText(t.id==='rose-dawn'?'星 愿 花 笺':t.id==='aurora-jade'?'极 光 誓 约 卡':'星 夜 许 愿 契',W/2,298);
+ g.fillText(t.heading,W/2,298);
  const toName=state.settings.recipient||'最爱的你';
  const fromName=state.settings.companion||'星伴';
  g.font='500 31px -apple-system,"PingFang SC",sans-serif';
@@ -743,7 +951,7 @@ function saveVoucherPNG(id){
  g.fillRect(126,435,W-252,470);
  g.strokeStyle=t.border;g.globalAlpha=.4;g.lineWidth=2;g.strokeRect(126,435,W-252,470);g.globalAlpha=1;
  g.fillStyle='#ffffff';g.font='600 48px -apple-system,"PingFang SC",sans-serif';
- const quoted=t.id==='rose-dawn'?`“ ${v.text} ”`:`「${v.text}」`;
+ const quoted=t.id==='rose-dawn'||t.id==='sakura-moon'?`“ ${v.text} ”`:`「${v.text}」`;
  const lines=wrapCanvasLines(g,quoted,W-340);
  const startY=675-((lines.length-1)*38);
  lines.forEach((ln,idx)=>g.fillText(ln,W/2,startY+idx*76));
@@ -756,12 +964,12 @@ function saveVoucherPNG(id){
 
  // Theme wax/prism/gold seal circle
  g.save();
- const sealFill=t.id==='rose-dawn'?'#b83a5e':t.id==='aurora-jade'?'rgba(126,242,217,0.22)':'rgba(245,208,138,0.2)';
+ const sealFill=t.id==='rose-dawn'||t.id==='sakura-moon'?'#b83a5e':t.id==='amber-lantern'?'rgba(204,76,42,.55)':'rgba(255,255,255,0.14)';
  g.fillStyle=sealFill;g.beginPath();g.arc(W/2,1184,54,0,Math.PI*2);g.fill();
  g.strokeStyle=t.border;g.lineWidth=3.5;g.beginPath();g.arc(W/2,1184,54,0,Math.PI*2);g.stroke();
  g.lineWidth=1.5;g.globalAlpha=.65;g.beginPath();g.arc(W/2,1184,43,0,Math.PI*2);g.stroke();g.globalAlpha=1;
- g.fillStyle=t.id==='rose-dawn'?'#ffe8f0':t.border;g.font='700 42px -apple-system,"PingFang SC",sans-serif';
- g.fillText(t.id==='aurora-jade'?'❖':t.id==='rose-dawn'?'♥':'✦',W/2,1199);
+ g.fillStyle=t.id==='rose-dawn'||t.id==='sakura-moon'?'#ffe8f0':t.border;g.font='700 40px -apple-system,"PingFang SC",sans-serif';
+ g.fillText(t.emblem,W/2,1199);
  g.restore();
 
  g.fillStyle=t.border;g.font='700 28px -apple-system,"PingFang SC",sans-serif';
@@ -809,11 +1017,26 @@ function starlightPostMarkup(){
 }
 function openStarlightPost(tab='receive'){postTab=tab;lastGeneratedCode='';lastGeneratedSummary='';postBonus=0;postIcon='💌';openModal('星光信箱',starlightPostMarkup(),'starlight-post');}
 
+function themePreviewCard(mode){
+ const resolved=resolvedTimeTheme(mode);
+ const label={dawn:'清晨微光',day:'晴朗午后',dusk:'晚霞黄昏',night:'静谧星夜'}[resolved];
+ return `<div class="sg-theme-preview sg-tp-${resolved}" data-theme-preview>
+  <span class="sg-tp-orb" aria-hidden="true"></span>
+  <span class="sg-tp-stars" aria-hidden="true">✦ · ✧ · ✦</span>
+  <div class="sg-tp-hills" aria-hidden="true"></div>
+  <div class="sg-tp-copy"><b>${label}</b><small>${mode==='auto'?'跟随你当前的晨昏自动变化':'已固定为此时段氛围'}</small></div>
+ </div>`;
+}
+
 function preferencesMarkup(){
  const interactionPills=[['auto','随机，不重复'],...SCENE_IDS.map(id=>[id,SCENES[id].title])];
+ const wishPills=[['auto','随机，不重复'],...WISH_THEME_IDS.map(id=>[id,`${WISH_THEMES[id].icon} ${WISH_THEMES[id].label}`])];
  return `<div class="sg-prefs">
   <section class="sg-pref-section">
-   <h3 class="sg-pref-title">打卡后的互动</h3>
+   <div class="sg-pref-head">
+    <h3 class="sg-pref-title">打卡后的互动</h3>
+    <button type="button" class="sg-pref-preview-btn" data-action="preview-pref-interaction">▶ 预览</button>
+   </div>
    <div class="sg-pref-pills" role="group" aria-label="打卡后的互动">
     ${interactionPills.map(([val,label])=>`<button type="button" class="sg-pref-pill" data-action="pref-interaction" data-value="${val}" aria-pressed="${prefs.interaction===val}">${esc(label)}</button>`).join('')}
    </div>
@@ -821,8 +1044,18 @@ function preferencesMarkup(){
   <section class="sg-pref-section">
    <h3 class="sg-pref-title">花园时段</h3>
    <p class="sg-pref-sub">自动会跟着你的晨昏变化</p>
+   ${themePreviewCard(prefs.theme)}
    <div class="sg-pref-pills" role="group" aria-label="花园时段">
     ${THEME_MODES.map(([val,label])=>`<button type="button" class="sg-pref-pill" data-action="pref-theme" data-value="${val}" aria-pressed="${prefs.theme===val}">${label}</button>`).join('')}
+   </div>
+  </section>
+  <section class="sg-pref-section">
+   <div class="sg-pref-head">
+    <h3 class="sg-pref-title">心愿凭证卡</h3>
+    <button type="button" class="sg-pref-preview-btn" data-action="preview-pref-wish">✦ 预览</button>
+   </div>
+   <div class="sg-pref-pills" role="group" aria-label="心愿凭证卡">
+    ${wishPills.map(([val,label])=>`<button type="button" class="sg-pref-pill" data-action="pref-wish-theme" data-value="${val}" aria-pressed="${prefs.wishTheme===val}">${esc(label)}</button>`).join('')}
    </div>
   </section>
   <section class="sg-pref-section sg-pref-switch-row">
@@ -830,16 +1063,25 @@ function preferencesMarkup(){
     <h3 class="sg-pref-title">互动音效</h3>
     <p class="sg-pref-sub">iPhone 静音时不会发声</p>
    </div>
-   <button type="button" class="sg-switch" role="switch" aria-checked="${prefs.sound}" aria-label="互动音效" data-action="pref-sound"><span></span></button>
+   <div class="sg-sound-ctrl">
+    <span class="sg-sound-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <button type="button" class="sg-pref-preview-btn" data-action="test-sound" ${prefs.sound?'':'hidden'}>♪ 试听</button>
+    <button type="button" class="sg-switch" role="switch" aria-checked="${prefs.sound}" aria-label="互动音效" data-action="pref-sound"><span></span></button>
+   </div>
   </section>
  </div>`;
 }
-function openPreferences(){openModal('设置',preferencesMarkup(),'preferences');}
+function openPreferences(){returnToPrefs=false;openModal('设置',preferencesMarkup(),'preferences');}
 function syncPreferencesUI(){
  modal.querySelectorAll('[data-action="pref-interaction"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===prefs.interaction)));
  modal.querySelectorAll('[data-action="pref-theme"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===prefs.theme)));
+ modal.querySelectorAll('[data-action="pref-wish-theme"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===prefs.wishTheme)));
+ const tp=modal.querySelector('[data-theme-preview]');
+ if(tp){const wrap=document.createElement('div');wrap.innerHTML=themePreviewCard(prefs.theme);tp.replaceWith(wrap.firstElementChild);}
  const sw=modal.querySelector('[data-action="pref-sound"]');
  if(sw)sw.setAttribute('aria-checked',String(prefs.sound));
+ const testBtn=modal.querySelector('[data-action="test-sound"]');
+ if(testBtn)testBtn.hidden=!prefs.sound;
 }
 
 function manageTasks(){
@@ -991,7 +1233,6 @@ const actions={
  'read-capsule':el=>{triggerHaptic();playGentleChime(4);openCapsules(el.dataset.id);},
  'special-celebration':showSpecialCelebration,
  'wish-house':openWishHouse,
- 'pick-wish-theme':el=>{if(Object.hasOwn(WISH_THEMES,el.dataset.theme)){wishDraftTheme=el.dataset.theme;modal.querySelectorAll('[data-action="pick-wish-theme"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===wishDraftTheme)));}},
  'open-voucher':el=>openWishVoucher(el.dataset.id),
  'spark-voucher':el=>{triggerHaptic();triggerVoucherBurst(el.dataset.theme);},
  'save-voucher-png':el=>saveVoucherPNG(el.dataset.id),
@@ -1003,8 +1244,12 @@ const actions={
  'pick-post-icon':el=>{postIcon=el.dataset.icon||'💌';modal.querySelectorAll('[data-action="pick-post-icon"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.icon===postIcon)));},
  'pick-post-bonus':el=>{postBonus=Number(el.dataset.bonus)||0;modal.querySelectorAll('[data-action="pick-post-bonus"]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.bonus)===postBonus)));},
  'pref-interaction':el=>{const v=el.dataset.value;if(v==='auto'||SCENE_IDS.includes(v)){triggerHaptic();savePrefs({interaction:v});syncPreferencesUI();}},
+ 'preview-pref-interaction':()=>{triggerHaptic();openInteractionPreview(prefs.interaction==='auto'?null:prefs.interaction);},
  'pref-theme':el=>{const v=el.dataset.value;if(Object.hasOwn(THEME_LABELS,v)){triggerHaptic();savePrefs({theme:v});syncPreferencesUI();}},
- 'pref-sound':()=>{triggerHaptic();savePrefs({sound:!prefs.sound});syncPreferencesUI();if(prefs.sound)playGentleChime(4);},
+ 'pref-wish-theme':el=>{const v=el.dataset.value;if(v==='auto'||WISH_THEME_IDS.includes(v)){triggerHaptic();savePrefs({wishTheme:v});syncPreferencesUI();}},
+ 'preview-pref-wish':()=>{triggerHaptic();openWishPreview(prefs.wishTheme==='auto'?null:prefs.wishTheme);},
+ 'pref-sound':()=>{triggerHaptic();savePrefs({sound:!prefs.sound});syncPreferencesUI();if(prefs.sound)playSoundShowcase();},
+ 'test-sound':()=>{triggerHaptic();playSoundShowcase();},
  'avatar-default':()=>{stopPhoto();draftAvatar=structuredClone(DEFAULT_AVATAR);updatePhotoPreview();const submit=modal.querySelector('[type="submit"]');if(submit)submit.disabled=false;},
  'manage-tasks':manageTasks,'confirm-delete-task':confirmDeleteTask,'cancel-delete-task':cancelDeleteTask,'delete-task':applyTaskDeletion,'archive-task':async el=>{const epoch=dialogEpoch;try{await commit(next=>archiveTask(next,el.dataset.id,el.dataset.archived==='true'));if(epoch===dialogEpoch&&modal.open)manageTasks();}catch(e){modalError(e);}},
  backup,export:()=>{try{downloadJSON(safetyData(),`星愿花园-备份-${localDate()}.json`);}catch(e){modalError(e);}},'confirm-import':async()=>{try{await restore();}catch(e){modalError(e);}},
@@ -1026,10 +1271,11 @@ document.addEventListener('submit',async event=>{
    if(epoch===dialogEpoch)closeModal();toast('已放进清单。');
   }else if(form.id==='wish-form'){
    const total=stats(state,localDate()).total;
-   const {state:nextComp,voucher}=redeemWishCard(companionBox,{text:data.get('wishText'),theme:wishDraftTheme},total,new Date().toISOString());
-   saveCompanion(nextComp);triggerHaptic();playGentleChime(5);render();
+   const chosenTheme=prefs.wishTheme==='auto'?null:prefs.wishTheme;
+   const {state:nextComp,voucher}=redeemWishCard(companionBox,{text:data.get('wishText'),theme:chosenTheme},total,new Date().toISOString());
+   saveCompanion(nextComp);triggerHaptic();render();
    if(epoch===dialogEpoch)openWishVoucher(voucher.id);
-   toast('✨ 已生成专属星光心愿卡，快截图发给那个人吧！');
+   toast(`✨ 抽中限定卡「${WISH_THEMES[voucher.theme]?.label||'星光心愿卡'}」，快截图发给那个人吧！`);
   }else if(form.id==='gift-receive-form'){
    const {state:nextComp,gift,addedBonus,alreadyClaimed,isNewCapsule}=applyStarlightGift(companionBox,data.get('giftCode'),new Date().toISOString());
    saveCompanion(nextComp);triggerHaptic();playGentleChime(5);render();
@@ -1051,7 +1297,59 @@ document.addEventListener('submit',async event=>{
    lastGeneratedCode=msg;lastGeneratedSummary=sum.join(' · ');
    try{await navigator.clipboard?.writeText(msg);toast('已复制星光密令，直接去微信粘贴发送吧！');}catch{toast('已生成星光密令，请点击下方复制。');}
    modal.querySelector('.modal-body').innerHTML=starlightPostMarkup();
-  }else{
+  }else if(t.id==='sakura-moon'){
+  // Full moon halo & hanafuda vermilion-gold frame
+  const mg=g.createRadialGradient(W/2,260,30,W/2,260,260);
+  mg.addColorStop(0,'rgba(255,232,190,.55)');mg.addColorStop(.5,'rgba(255,180,200,.2)');mg.addColorStop(1,'rgba(255,180,200,0)');
+  g.fillStyle=mg;g.fillRect(0,0,W,700);
+  g.fillStyle='rgba(255,238,205,.82)';g.beginPath();g.arc(W/2,210,72,0,Math.PI*2);g.fill();
+  g.strokeStyle=t.border;g.lineWidth=5;g.strokeRect(54,54,W-108,H-108);
+  g.lineWidth=2;g.globalAlpha=.45;g.beginPath();g.moveTo(92,54);g.lineTo(92,H-54);g.moveTo(W-92,54);g.lineTo(W-92,H-54);g.stroke();g.globalAlpha=1;
+  for(let i=0;i<26;i++){g.save();g.translate(((i*179+80)%900)+90,((i*223+120)%1180)+120);g.rotate(i*.9);g.fillStyle='rgba(255,188,210,.32)';g.beginPath();g.ellipse(0,0,16,8,0,0,Math.PI*2);g.fill();g.restore();}
+ }else if(t.id==='ocean-whale'){
+  // Bioluminescent waves & starlight whale silhouette
+  g.fillStyle='rgba(124,232,255,.14)';g.beginPath();g.moveTo(0,1120);g.bezierCurveTo(320,1040,720,1200,W,1100);g.lineTo(W,H);g.lineTo(0,H);g.closePath();g.fill();
+  g.fillStyle='rgba(124,232,255,.22)';g.beginPath();g.moveTo(0,1220);g.bezierCurveTo(360,1150,740,1290,W,1200);g.lineTo(W,H);g.lineTo(0,H);g.closePath();g.fill();
+  for(let i=0;i<30;i++){g.strokeStyle='rgba(210,247,255,.32)';g.lineWidth=2;g.beginPath();g.arc(((i*191+70)%920)+80,((i*241+90)%1220)+110,6+(i%4)*5,0,Math.PI*2);g.stroke();}
+  g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(56,56,W-112,H-112);
+ }else if(t.id==='cyber-prism'){
+  // Holographic neon boarding pass with side notches
+  const ng=g.createLinearGradient(0,0,W,H);ng.addColorStop(0,'#a4f9ff');ng.addColorStop(.5,'#ff9df2');ng.addColorStop(1,'#ffd08a');
+  g.strokeStyle=ng;g.lineWidth=5;g.beginPath();
+  g.moveTo(56,56);g.lineTo(W-56,56);g.lineTo(W-56,670);g.arc(W-56,720,44,-Math.PI/2,Math.PI/2,true);g.lineTo(W-56,H-56);
+  g.lineTo(56,H-56);g.lineTo(56,764);g.arc(56,720,44,Math.PI/2,-Math.PI/2,true);g.closePath();g.stroke();
+  for(let i=0;i<24;i++){drawFourPointStar(g,((i*187+90)%900)+90,((i*233+90)%1240)+100,10+(i%3)*5,i%2?'rgba(164,249,255,.35)':'rgba(255,157,242,.35)');}
+ }else if(t.id==='amber-lantern'){
+  // Warm floating paper lanterns & classical key corners
+  for(const [lx,ly,s] of [[210,280,1],[860,340,.85],[180,1040,.75],[890,980,.95],[540,150,.7]]){
+   const lg=g.createRadialGradient(lx,ly,8,lx,ly,85*s);lg.addColorStop(0,'rgba(255,220,130,.55)');lg.addColorStop(1,'rgba(255,160,80,0)');
+   g.fillStyle=lg;g.beginPath();g.arc(lx,ly,85*s,0,Math.PI*2);g.fill();
+   g.fillStyle='rgba(255,214,132,.85)';g.fillRect(lx-22*s,ly-30*s,44*s,58*s);
+  }
+  g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(54,54,W-108,H-108);
+  g.lineWidth=2;g.globalAlpha=.55;g.strokeRect(74,74,W-148,H-148);g.globalAlpha=1;
+ }else if(t.id==='crystal-snow'){
+  // 6-fold geometric snowflake mandala
+  g.save();g.translate(W/2,H*.48);g.strokeStyle=t.border;g.globalAlpha=.28;g.lineWidth=3;
+  for(let k=0;k<6;k++){g.rotate(Math.PI/3);g.beginPath();g.moveTo(0,0);g.lineTo(0,-380);g.moveTo(0,-240);g.lineTo(-54,-290);g.moveTo(0,-240);g.lineTo(54,-290);g.stroke();}
+  g.restore();
+  for(let i=0;i<36;i++){drawFourPointStar(g,((i*173+80)%920)+80,((i*229+90)%1240)+100,8+(i%3)*4,'rgba(238,248,255,.45)');}
+  g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(56,56,W-112,H-112);
+ }else if(t.id==='sunlit-garden'){
+  // Sunbeams & botanical glasshouse arch
+  const sg=g.createLinearGradient(0,0,W*.8,H*.8);sg.addColorStop(0,'rgba(255,244,175,.28)');sg.addColorStop(.5,'rgba(232,220,141,.06)');sg.addColorStop(1,'rgba(232,220,141,0)');
+  g.fillStyle=sg;g.fillRect(0,0,W,H);
+  g.strokeStyle=t.border;g.lineWidth=4;g.beginPath();g.moveTo(64,H-64);g.lineTo(64,420);g.arc(W/2,420,(W-128)/2,Math.PI,0,false);g.lineTo(W-64,H-64);g.closePath();g.stroke();
+  for(let i=0;i<24;i++){drawFourPointStar(g,((i*193+90)%900)+90,((i*211+110)%1200)+110,7+(i%3)*4,'rgba(255,246,204,.4)');}
+ }else if(t.id==='galaxy-nebula'){
+  // Cosmic swirl & twin meteors
+  const cg=g.createRadialGradient(W/2,H*.45,30,W/2,H*.45,480);cg.addColorStop(0,'rgba(226,184,255,.32)');cg.addColorStop(.55,'rgba(110,48,180,.18)');cg.addColorStop(1,'rgba(13,8,33,0)');
+  g.fillStyle=cg;g.fillRect(0,0,W,H);
+  g.strokeStyle='rgba(255,226,184,.72)';g.lineWidth=3;
+  g.beginPath();g.moveTo(220,160);g.lineTo(110,270);g.moveTo(920,240);g.lineTo(790,370);g.stroke();
+  g.strokeStyle=t.border;g.lineWidth=3.5;g.setLineDash([16,10]);g.strokeRect(56,56,W-112,H-112);g.setLineDash([]);
+  for(let i=0;i<44;i++){drawFourPointStar(g,((i*167+60)%960)+60,((i*241+70)%1300)+70,6+(i%3)*4,'rgba(255,232,200,.42)');}
+ }else{
    const birthday=data.get('birthday').trim();
    if(birthday&&(!/^\d{2}-\d{2}$/.test(birthday)||localDate(new Date('2024-'+birthday+'T12:00:00'))!=='2024-'+birthday))throw Error('生日请填写有效月-日，例如 06-18。');
    const anniv=(data.get('anniversary')||'').trim();

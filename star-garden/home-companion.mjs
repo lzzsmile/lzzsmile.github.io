@@ -60,10 +60,25 @@ export const BASE_MILESTONES=Object.freeze([
 ].map(Object.freeze));
 
 export const WISH_THEMES=Object.freeze({
- 'midnight-gold':{id:'midnight-gold',icon:'🪐',label:'流金星夜',subtitle:'旋转星盘 · 烫金黑卡',crest:'✦ CELESTIAL ASTROLABE VOUCHER ✦',bg:['#070b18','#141f42','#231942'],border:'#f5d08a',accent:'#ffe6ab',seal:'星夜契约'},
- 'aurora-jade':{id:'aurora-jade',icon:'🌌',label:'极光翡翠',subtitle:'流动极光 · 冰晶棱镜',crest:'❖ NORDIC AURORA PRISM PASS ❖',bg:['#06181e','#0f3c41','#192c50'],border:'#7ef2d9',accent:'#c8fff3',seal:'极光之约'},
- 'rose-dawn':{id:'rose-dawn',icon:'🌹',label:'玫瑰晨曦',subtitle:'浪漫花笺 · 丝绸火漆',crest:'❀ CHÂTEAU ROSE LOVE LETTER ❀',bg:['#24101f','#52213f','#824058'],border:'#ffc6d7',accent:'#ffe5ee',seal:'晨曦心愿'}
+ 'midnight-gold':{id:'midnight-gold',icon:'🪐',label:'流金星夜',heading:'星 夜 许 愿 契',subtitle:'旋转星盘 · 烫金黑卡',crest:'✦ CELESTIAL ASTROLABE VOUCHER ✦',bg:['#070b18','#141f42','#231942'],border:'#f5d08a',accent:'#ffe6ab',seal:'星夜契约',emblem:'✦',sparks:['✦','✨','🌟','🪐','💛','💫']},
+ 'aurora-jade':{id:'aurora-jade',icon:'🌌',label:'极光翡翠',heading:'极 光 誓 约 卡',subtitle:'流动极光 · 冰晶棱镜',crest:'❖ NORDIC AURORA PRISM PASS ❖',bg:['#06181e','#0f3c41','#192c50'],border:'#7ef2d9',accent:'#c8fff3',seal:'极光之约',emblem:'❖',sparks:['❖','❄️','✨','💎','✦','💫']},
+ 'rose-dawn':{id:'rose-dawn',icon:'🌹',label:'玫瑰晨曦',heading:'星 愿 花 笺',subtitle:'浪漫花笺 · 丝绸火漆',crest:'❀ CHÂTEAU ROSE LOVE LETTER ❀',bg:['#24101f','#52213f','#824058'],border:'#ffc6d7',accent:'#ffe5ee',seal:'晨曦心愿',emblem:'♥',sparks:['🌸','🌹','💖','✨','🤍','✿']},
+ 'sakura-moon':{id:'sakura-moon',icon:'🌙',label:'樱落月见',heading:'月 见 花 札',subtitle:'满月绯樱 · 和风朱印',crest:'❀ HANAFUDA MOONLIGHT PASS ❀',bg:['#161229','#321c44','#592441'],border:'#ffb4c8',accent:'#ffe4cc',seal:'月下樱约',emblem:'願',sparks:['🌸','🌙','✨','🏮','💮','💛']},
+ 'ocean-whale':{id:'ocean-whale',icon:'🐋',label:'深海星鲸',heading:'星 海 密 约',subtitle:'荧光深海 · 跃鲸星浪',crest:'≈ ABYSSAL STARLIGHT WHALE ≈',bg:['#041326','#082d4d','#0e4966'],border:'#7ce8ff',accent:'#d2f7ff',seal:'沧海星誓',emblem:'🐚',sparks:['🫧','🐋','✨','🌊','💎','✦']},
+ 'cyber-prism':{id:'cyber-prism',icon:'💎',label:'赛博全息',heading:'幻 镜 通 行 证',subtitle:'霓虹全息 · 棱镜票根',crest:'◈ HOLOGRAPHIC PRISM TICKET ◈',bg:['#0b091c','#1e1240','#0e2b47'],border:'#a4f9ff',accent:'#ff9df2',seal:'全息密令',emblem:'◈',sparks:['💎','⚡','✦','🌈','✨','💫']},
+ 'amber-lantern':{id:'amber-lantern',icon:'🏮',label:'孔明灯海',heading:'灯 火 人 间 券',subtitle:'暖金天灯 · 祥云回纹',crest:'✦ FESTIVAL OF LANTERNS ✦',bg:['#1e0e0c','#4c1f16','#7c3a1e'],border:'#ffd07b',accent:'#ffebc2',seal:'万家灯火',emblem:'燈',sparks:['🏮','✨','🔥','💛','🌟','✦']},
+ 'crystal-snow':{id:'crystal-snow',icon:'❄️',label:'霜雪琉璃',heading:'冬 夜 雪 晶 卡',subtitle:'六瓣冰晶 · 银蓝霜花',crest:'❄ WINTER CRYSTAL MANDALA ❄',bg:['#0a162b','#1a345c','#2b5280'],border:'#cce8ff',accent:'#eef8ff',seal:'初雪之约',emblem:'❄',sparks:['❄️','✨','💎','🤍','✦','🌨️']},
+ 'sunlit-garden':{id:'sunlit-garden',icon:'🌻',label:'秘境花房',heading:'琉 璃 花 房 券',subtitle:'晨光花窗 · 金蝶秘境',crest:'✿ BOTANICAL CONSERVATORY ✿',bg:['#0a1f1a','#194436','#2e5c3e'],border:'#e8dc8d',accent:'#fff6cc',seal:'花房秘约',emblem:'✿',sparks:['🦋','✨','🌿','🌻','💛','🌸']},
+ 'galaxy-nebula':{id:'galaxy-nebula',icon:'🌠',label:'银河星云',heading:'宇 宙 漫 游 票',subtitle:'紫魅星云 · 双子流星',crest:'☄ COSMIC NEBULA BOARDING ☄',bg:['#0d0821','#2b1452','#4e1c6b'],border:'#e2b8ff',accent:'#ffe2b8',seal:'星际漫游',emblem:'☄',sparks:['🌠','🪐','✨','💜','🌟','💫']}
 });
+export const WISH_THEME_IDS=Object.freeze(Object.keys(WISH_THEMES));
+
+export function chooseWishTheme(previous=null,rng=Math.random){
+ const pool=WISH_THEME_IDS.filter(id=>id!==previous);
+ const v=rng();
+ const idx=Number.isFinite(v)?Math.max(0,Math.min(pool.length-1,Math.floor(v*pool.length))):0;
+ return pool[idx];
+}
 
 export const DEFAULT_CAPSULES=Object.freeze([
  {id:'builtin-tired',icon:'🫧',title:'今天有点累',body:'辛苦啦老婆，今天什么都不想做就统统放下。瘫在沙发上或者早点钻进被窝，剩下的事交给我，我永远是你的后盾。'},
@@ -173,13 +188,14 @@ export function newlyReachedMilestone(prevSteps,nextSteps){
  return crossed.length?crossed[crossed.length-1]:null;
 }
 
-export function redeemWishCard(companionState,input,totalSteps=0,now=new Date().toISOString()){
+export function redeemWishCard(companionState,input,totalSteps=0,now=new Date().toISOString(),rng=Math.random){
  const next=validateCompanionState(companionState);
  const text=safeStr(input?.text,100);
  if(!text)throw Error('请先写下你想实现的愿望。');
  const summary=starlightSummary(totalSteps,next);
  if(summary.available<WISH_COST)throw Error(`还需要 ${WISH_COST-summary.available} 点星光才能兑换心愿卡。`);
- const theme=Object.hasOwn(WISH_THEMES,input?.theme)?input.theme:'midnight-gold';
+ const lastTheme=next.wishes[0]?.theme||null;
+ const theme=input?.theme&&Object.hasOwn(WISH_THEMES,input.theme)?input.theme:chooseWishTheme(lastTheme,rng);
  const day=String(now).slice(0,10).replaceAll('-','')||'20260101';
  const index=String(next.wishes.length+1).padStart(2,'0');
  const voucher={
