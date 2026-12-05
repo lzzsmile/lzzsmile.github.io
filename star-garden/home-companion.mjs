@@ -73,7 +73,38 @@ export const WISH_THEMES=Object.freeze({
 });
 export const WISH_THEME_IDS=Object.freeze(Object.keys(WISH_THEMES));
 
-export function chooseWishTheme(previous=null,rng=Math.random){
+export function cryptoRandom(){
+ try{
+  if(globalThis.crypto?.getRandomValues){
+   const buf=new Uint32Array(1);
+   globalThis.crypto.getRandomValues(buf);
+   return buf[0]/4294967296;
+  }
+ }catch{}
+ return Math.random();
+}
+
+export function drawFromShuffleBag(currentBag,allIds,lastId=null,rng=cryptoRandom){
+ const valid=new Set(allIds);
+ let bag=[...new Set(Array.isArray(currentBag)?currentBag.filter(id=>valid.has(id)):[])];
+ if(!bag.length){
+  bag=[...allIds];
+  for(let i=bag.length-1;i>0;i--){
+   const r=rng();
+   const j=Number.isFinite(r)&&r>=0&&r<1?Math.floor(r*(i+1)):0;
+   [bag[i],bag[j]]=[bag[j],bag[i]];
+  }
+  if(bag.length>1&&lastId&&bag[0]===lastId){
+   const r=rng();
+   const swapIdx=1+(Number.isFinite(r)&&r>=0&&r<1?Math.floor(r*(bag.length-1)):0);
+   [bag[0],bag[swapIdx]]=[bag[swapIdx],bag[0]];
+  }
+ }
+ const [picked,...rest]=bag;
+ return {picked,bag:rest};
+}
+
+export function chooseWishTheme(previous=null,rng=cryptoRandom){
  const pool=WISH_THEME_IDS.filter(id=>id!==previous);
  const v=rng();
  const idx=Number.isFinite(v)?Math.max(0,Math.min(pool.length-1,Math.floor(v*pool.length))):0;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,emptyCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from '../star-garden/home-companion.mjs';
+import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,drawFromShuffleBag,emptyCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from '../star-garden/home-companion.mjs';
 const home={view:'today',configured:true,now:0};
 test('twelve distinct, immutable greetings only contain display text',()=>{assert.equal(HOME_ENCOURAGEMENTS.length,12);assert.equal(new Set(HOME_ENCOURAGEMENTS.map(x=>x.id)).size,12);for(const x of HOME_ENCOURAGEMENTS){assert.ok(x.text.length>=12&&x.text.length<30);assert.equal(Object.hasOwn(x,'reply'),false);assert.ok(Object.isFrozen(x));}assert.ok(Object.isFrozen(HOME_ENCOURAGEMENTS));});
 test('random choice reaches every greeting and avoids the immediately previous one',()=>{for(let i=0;i<12;i++)assert.equal(pickHomeEncouragement(null,()=>i/12).id,HOME_ENCOURAGEMENTS[i].id);for(const last of HOME_ENCOURAGEMENTS)for(const r of [0,.5,.999999,1,-1,NaN])assert.notEqual(pickHomeEncouragement(last.id,()=>r).id,last.id);});
@@ -110,4 +110,17 @@ test('special day detection and living garden flora stages work cleanly',()=>{
  assert.match(gardenFloraSVG(10),/sg-flora-bloom/);
  assert.match(gardenFloraSVG(25),/sg-flora-flies/);
  assert.match(gardenFloraSVG(55),/sg-meteor/);
+});
+
+test('shuffle bag visits all 10 items once per round with no cross-round repeat',()=>{
+ let bag=[],last=null;
+ const round1=[];
+ for(let i=0;i<10;i++){
+  const res=drawFromShuffleBag(bag,WISH_THEME_IDS,last);
+  round1.push(res.picked);bag=res.bag;last=res.picked;
+ }
+ assert.equal(new Set(round1).size,10);
+ assert.equal(bag.length,0);
+ const nextRoundFirst=drawFromShuffleBag(bag,WISH_THEME_IDS,last);
+ assert.notEqual(nextRoundFirst.picked,last);
 });

@@ -6,7 +6,7 @@ import {sceneMarkup,mountInteraction} from './three-interactions.mjs';
 import {SCENES,SCENE_IDS,isNewCelebration} from './celebrations/catalog.mjs';
 import {celebrationMarkup,mountCelebration} from './celebrations/interaction.mjs';
 import {APP_VERSION,createUpdater} from './update.mjs';
-import {createHomeCompanionSession,gardenTitle,COMPANION_KEY,COMPANION_BACKUP_KEY,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,DEFAULT_CAPSULES,DEFAULT_WHISPERS,MOOD_OPTIONS,emptyCompanionState,validateCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from './home-companion.mjs';
+import {createHomeCompanionSession,gardenTitle,COMPANION_KEY,COMPANION_BACKUP_KEY,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,cryptoRandom,drawFromShuffleBag,DEFAULT_CAPSULES,DEFAULT_WHISPERS,MOOD_OPTIONS,emptyCompanionState,validateCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from './home-companion.mjs';
 import {remainingToday} from './star-path.mjs';
 
 const CALENDAR_MIN='0001-01-01';
@@ -21,9 +21,9 @@ const labelDate=(date,withYear=false)=>new Date(date+'T12:00:00').toLocaleDateSt
 const scheduleName=t=>({once:'仅这一天',daily:'每天',weekdays:'周一至周五'})[t.schedule];
 const button=(text,action,cls='primary',attrs='')=>`<button type="button" class="button ${cls}" data-action="${action}" ${attrs}>${text}</button>`;
 
-let state=emptyState(),companionBox=emptyCompanionState(),prefs={interaction:'auto',theme:'auto',wishTheme:'auto',sound:true},storageError='',legacyRaw='',legacyError='',view='today',selectedDate=localDate(),visibleMonth=localDate().slice(0,7),weekAnchor=localDate(),calendarExpanded=false,dayWhenOpened=localDate(),cleanup=()=>{},dialogKind='',opener=null,lastPageTrigger=null,inputMethod='keyboard',suppressPop=false,mutationBusy=false,toastTimer,updateStatus={supported:'serviceWorker' in navigator},updater,updateDeferred=false,resonating=false,tapIdx=0,typeTimer=0;
+let state=emptyState(),companionBox=emptyCompanionState(),prefs={interaction:'auto',theme:'auto',wishTheme:'auto',sound:true,sceneBag:[],wishBag:[]},storageError='',legacyRaw='',legacyError='',view='today',selectedDate=localDate(),visibleMonth=localDate().slice(0,7),weekAnchor=localDate(),calendarExpanded=false,dayWhenOpened=localDate(),cleanup=()=>{},dialogKind='',opener=null,lastPageTrigger=null,inputMethod='keyboard',suppressPop=false,mutationBusy=false,toastTimer,updateStatus={supported:'serviceWorker' in navigator},updater,updateDeferred=false,resonating=false,tapIdx=0,typeTimer=0;
 const homeCompanion=createHomeCompanionSession();
-let photoController,photoCleanup,photoGeneration=0,draftAvatar,draftShirt,settingsSnapshot,importCandidate,importCompanionRaw=null,importExpected,deleteCandidate,dialogEpoch=0,hapticEl=null,postTab='receive',postBonus=0,postIcon='💌',lastGeneratedCode='',lastGeneratedSummary='',returnToPrefs=false,lastSpecialScene=null;
+let photoController,photoCleanup,photoGeneration=0,draftAvatar,draftShirt,settingsSnapshot,importCandidate,importCompanionRaw=null,importExpected,deleteCandidate,dialogEpoch=0,hapticEl=null,postTab='receive',postBonus=0,postIcon='💌',lastGeneratedCode='',lastGeneratedSummary='',returnToPrefs=false,lastSpecialScene=null,previewSceneBag=[],previewWishBag=[],lastPreviewScene=null,lastPreviewWish=null;
 
 // Gentle crystal chime for companion badge taps (WebAudio, zero external assets)
 let chimeCtx=null;
@@ -70,6 +70,8 @@ function loadPrefs(){
    if(Object.hasOwn(THEME_LABELS,p.theme))prefs.theme=p.theme;
    if(p.wishTheme==='auto'||WISH_THEME_IDS.includes(p.wishTheme))prefs.wishTheme=p.wishTheme;
    if(typeof p.sound==='boolean')prefs.sound=p.sound;
+   if(Array.isArray(p.sceneBag))prefs.sceneBag=p.sceneBag.filter(id=>SCENE_IDS.includes(id));
+   if(Array.isArray(p.wishBag))prefs.wishBag=p.wishBag.filter(id=>WISH_THEME_IDS.includes(id));
   }
  }catch{}
 }
@@ -480,7 +482,7 @@ function setCalendarExpanded(expanded){
 function openModal(title,body,kind='',wide=false){dialogEpoch++;const wasOpen=modal.open;cleanup();cleanup=()=>{};stopPhoto();if(!wasOpen){opener=lastPageTrigger||rememberFocus(document.activeElement);lastPageTrigger=null;history.pushState({growthDialog:true},'',location.href);}dialogKind=kind;modal.className=wide==='celebration'?'celebration-dialog':wide?'interaction-dialog':'';modal.innerHTML=`<div class="modal-top"><h2 id="modal-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="modal-body">${body}</div><p class="modal-error" role="alert"></p>`;if(inputMethod==='pointer')modal.querySelector('[autofocus]')?.removeAttribute('autofocus');if(!wasOpen)modal.showModal();document.body.classList.add('modal-open');modal.scrollTop=0;const initial=(inputMethod==='keyboard'&&modal.querySelector('[autofocus]'))||modal.querySelector('.modal-top button');focusControl(initial);}
 function closeModal(fromHistory=false){if(!modal.open)return;if(!fromHistory&&returnToPrefs&&dialogKind!=='preferences'){returnToPrefs=false;openPreferences();return;}returnToPrefs=false;const wasCheckin=dialogKind==='interaction'&&modal.hasAttribute('data-new-checkin');modal.removeAttribute?.('data-new-checkin');dialogEpoch++;cleanup();cleanup=()=>{};stopPhoto();lastGeneratedCode='';lastGeneratedSummary='';modal.close();modal.innerHTML='';dialogKind='';importCandidate=null;importCompanionRaw=null;deleteCandidate=null;document.body.classList.remove('modal-open');if(syncHomeCompanion())renderHomeGreeting();if(!fromHistory&&history.state?.growthDialog){suppressPop=true;history.back();}focusControl(wasCheckin&&view==='today'?(app.querySelector('[data-today] [data-action="check-in"]')||app.querySelector('[data-focus-key="new-task"]')||pageFocusTarget(opener)):pageFocusTarget(opener));opener=null;}
 function newTask(){openModal('添加小事',`<form id="task-form"><label>想做的事<input name="title" maxlength="60" placeholder="比如，读书 10 分钟" required autofocus></label><label>备注 <span>可选</span><input name="note" maxlength="300" placeholder="一句小提醒"></label><label>日期<input type="date" name="startDate" value="${activeDate()}" required></label><fieldset class="repeat-options"><legend>重复</legend>${[['once','仅这一天'],['daily','每天'],['weekdays','周一至周五']].map(([value,label],i)=>`<label><input type="radio" name="schedule" value="${value}" ${i===0?'checked':''}><span>${label}</span></label>`).join('')}</fieldset><button class="button primary full-width" type="submit">放进清单</button></form>`,'task');}
-async function completeTask(id,date=activeDate()){if(view==='today'&&date!==localDate()){closeModal();render();toast('新的一天已经开始，请重新选择。');return;}const epoch=dialogEpoch,openedView=view,prevTotal=state.entries.length;try{triggerHaptic();const preferred=prefs.interaction==='auto'?null:prefs.interaction;const entry=await commit(next=>checkIn(next,id,date,'',new Date(),Math.random,preferred));const ms=newlyReachedMilestone(prevTotal,state.entries.length);if(epoch===dialogEpoch&&view===openedView){showInteraction(entry.id);if(ms)setTimeout(()=>toast(`${ms.icon} 达成里程碑「${ms.title}」，获得 +${ms.reward} 星光！`),600);}else toast(ms?`已保存 · 达成「${ms.title}」+${ms.reward} 星光！`:'这一步已保存。');}catch(e){toast(errorText(e));}}
+async function completeTask(id,date=activeDate()){if(view==='today'&&date!==localDate()){closeModal();render();toast('新的一天已经开始，请重新选择。');return;}const epoch=dialogEpoch,openedView=view,prevTotal=state.entries.length;try{triggerHaptic();let preferred=prefs.interaction==='auto'?null:prefs.interaction,nextSceneBag=null;if(!preferred){const draw=drawFromShuffleBag(prefs.sceneBag,SCENE_IDS,state.lastInteraction,cryptoRandom);preferred=draw.picked;nextSceneBag=draw.bag;}const entry=await commit(next=>checkIn(next,id,date,'',new Date(),cryptoRandom,preferred));if(nextSceneBag!==null)savePrefs({sceneBag:nextSceneBag});const ms=newlyReachedMilestone(prevTotal,state.entries.length);if(epoch===dialogEpoch&&view===openedView){showInteraction(entry.id);if(ms)setTimeout(()=>toast(`${ms.icon} 达成里程碑「${ms.title}」，获得 +${ms.reward} 星光！`),600);}else toast(ms?`已保存 · 达成「${ms.title}」+${ms.reward} 星光！`:'这一步已保存。');}catch(e){toast(errorText(e));}}
 function entryDetails(id){const entry=state.entries.find(e=>e.id===id);if(!entry){toast('这条记录已在其他页面更改。');return;}const task=state.tasks.find(t=>t.id===entry.taskId);openModal('这一步',`<div class="entry-detail"><span class="eyebrow">${labelDate(entry.date,true)}</span><h3>${esc(entry.title)}</h3>${entry.note?`<p class="entry-note">${esc(entry.note)}</p>`:''}${entry.taskDeleted?'<p class="field-help">事项已删除，足迹仍保留。</p>':''}<div class="entry-actions">${button('重温 3D 奇迹','replay','primary',`data-id="${esc(id)}"`)}${button('撤销这一次打卡','confirm-undo','text danger',`data-id="${esc(id)}"`)}${task&&!task.deletedAt?button('删除这个事项','confirm-delete-task','text danger',`data-id="${esc(task.id)}" data-return="entry" data-entry-id="${esc(id)}"`):''}</div></div>`,'entry');}
 function confirmUndo(id){const entry=state.entries.find(e=>e.id===id);if(!entry)return;const task=state.tasks.find(t=>t.id===entry.taskId);openModal('撤销这一步',`<p>将撤销 ${esc(labelDate(entry.date))} 的「${esc(entry.title)}」及对应的 1 步，其他事项和记录都不受影响。</p><p class="field-help">${entry.taskDeleted?'事项已删除，撤销只移除此次足迹。':task?.archived?'事项已归档，如需重做请先在清单管理恢复。':'事项仍保留在清单里。'}</p><div class="modal-actions">${button('保留','entry','secondary',`data-id="${esc(id)}"`)}${button('确认撤销','undo','danger',`data-id="${esc(id)}"`)}</div>`,'undo');}
 
@@ -500,7 +502,9 @@ function showInteraction(id,replay=false){
 function showSpecialCelebration(customTitle='',prevScene=lastSpecialScene){
  const special=specialDayInfo({birthday:state.settings.birthday,anniversary:companionBox.anniversary,anniversaries:companionBox.anniversaries},localDate());
  const title=customTitle||special.events[0]?.title||special.banner||'专属纪念日庆典';
- const sceneId=chooseInteraction(prevScene);
+ const draw=drawFromShuffleBag(previewSceneBag,SCENE_IDS,prevScene,cryptoRandom);
+ previewSceneBag=draw.bag;
+ const sceneId=draw.picked;
  lastSpecialScene=sceneId;
  const sc=SCENES[sceneId],total=stats(state,localDate()).total;
  const body=celebrationMarkup(sceneId,{id:'',title},{replay:true,settings:state.settings,steps:total,allowNote:false,badgeText:'限定庆典'});
@@ -723,7 +727,12 @@ function openWishVoucher(id){
 }
 
 function openWishPreview(themeId){
- const id=themeId&&Object.hasOwn(WISH_THEMES,themeId)?themeId:chooseWishTheme(null);
+ const isRandom=!themeId||!Object.hasOwn(WISH_THEMES,themeId);
+ let id=themeId;
+ if(isRandom){
+  const draw=drawFromShuffleBag(previewWishBag,WISH_THEME_IDS,lastPreviewWish,cryptoRandom);
+  previewWishBag=draw.bag;id=draw.picked;lastPreviewWish=id;
+ }
  const t=WISH_THEMES[id];
  const sample={text:'周末一起去看场日落电影，再吃一份草莓蛋糕',serial:'SG-PREVIEW-01',createdAt:localDate()+'T12:00:00Z',fulfilled:false};
  returnToPrefs=true;
@@ -731,7 +740,7 @@ function openWishPreview(themeId){
   ${voucherCardHTML(sample,t)}
   <div class="sg-voucher-actions">
    <div class="modal-actions">
-    ${button('再看特效 ✨','spark-voucher','secondary',`data-theme="${t.id}"`)}
+    ${isRandom?button('再随机抽一张 ✨','preview-pref-wish','secondary'):button('再看特效 ✨','spark-voucher','secondary',`data-theme="${t.id}"`)}
     ${button('返回设置','close','primary')}
    </div>
   </div>
@@ -740,13 +749,18 @@ function openWishPreview(themeId){
 }
 
 function openInteractionPreview(sceneId){
- const id=sceneId&&isNewCelebration(sceneId)?sceneId:SCENE_IDS[Math.floor(Math.random()*SCENE_IDS.length)];
+ const isRandom=!sceneId||!isNewCelebration(sceneId);
+ let id=sceneId;
+ if(isRandom){
+  const draw=drawFromShuffleBag(previewSceneBag,SCENE_IDS,lastPreviewScene,cryptoRandom);
+  previewSceneBag=draw.bag;id=draw.picked;lastPreviewScene=id;
+ }
  const sc=SCENES[id],total=stats(state,localDate()).total;
  returnToPrefs=true;
  const body=celebrationMarkup(id,{id:'',title:sc.title},{replay:true,settings:state.settings,steps:total,allowNote:false,badgeText:'互动预览'});
  openModal(sc.title,body,'interaction','celebration');
  const mount=modal.querySelector('.modal-body');
- cleanup=mountCelebration(mount,{id,settings:state.settings,steps:total,sound:prefs.sound,onSoundChange:on=>savePrefs({sound:on}),onComplete:()=>{},onFinishFocus:focusControl,onReplay:()=>openInteractionPreview(id)});
+ cleanup=mountCelebration(mount,{id,settings:state.settings,steps:total,sound:prefs.sound,onSoundChange:on=>savePrefs({sound:on}),onComplete:()=>{},onFinishFocus:focusControl,onReplay:()=>openInteractionPreview(isRandom?null:id)});
 }
 
 function wrapCanvasLines(ctx,text,maxWidth){
@@ -978,6 +992,11 @@ function themePreviewCard(mode){
  </div>`;
 }
 
+function prefPreviewLabel(kind){
+ if(kind==='interaction')return prefs.interaction==='auto'?'▶ 随机预览':`▶ 预览「${SCENES[prefs.interaction]?.title||''}」`;
+ return prefs.wishTheme==='auto'?'✦ 随机预览':`✦ 预览「${WISH_THEMES[prefs.wishTheme]?.label||''}」`;
+}
+
 function preferencesMarkup(){
  const interactionPills=[['auto','随机，不重复'],...SCENE_IDS.map(id=>[id,SCENES[id].title])];
  const wishPills=[['auto','随机，不重复'],...WISH_THEME_IDS.map(id=>[id,`${WISH_THEMES[id].icon} ${WISH_THEMES[id].label}`])];
@@ -985,7 +1004,7 @@ function preferencesMarkup(){
   <section class="sg-pref-section">
    <div class="sg-pref-head">
     <h3 class="sg-pref-title">打卡后的互动</h3>
-    <button type="button" class="sg-pref-preview-btn" data-action="preview-pref-interaction">▶ 预览</button>
+    <button type="button" class="sg-pref-preview-btn" data-action="preview-pref-interaction">${prefPreviewLabel('interaction')}</button>
    </div>
    <div class="sg-pref-pills" role="group" aria-label="打卡后的互动">
     ${interactionPills.map(([val,label])=>`<button type="button" class="sg-pref-pill" data-action="pref-interaction" data-value="${val}" aria-pressed="${prefs.interaction===val}">${esc(label)}</button>`).join('')}
@@ -1002,7 +1021,7 @@ function preferencesMarkup(){
   <section class="sg-pref-section">
    <div class="sg-pref-head">
     <h3 class="sg-pref-title">心愿凭证卡</h3>
-    <button type="button" class="sg-pref-preview-btn" data-action="preview-pref-wish">✦ 预览</button>
+    <button type="button" class="sg-pref-preview-btn" data-action="preview-pref-wish">${prefPreviewLabel('wish')}</button>
    </div>
    <div class="sg-pref-pills" role="group" aria-label="心愿凭证卡">
     ${wishPills.map(([val,label])=>`<button type="button" class="sg-pref-pill" data-action="pref-wish-theme" data-value="${val}" aria-pressed="${prefs.wishTheme===val}">${esc(label)}</button>`).join('')}
@@ -1026,6 +1045,10 @@ function syncPreferencesUI(){
  modal.querySelectorAll('[data-action="pref-interaction"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===prefs.interaction)));
  modal.querySelectorAll('[data-action="pref-theme"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===prefs.theme)));
  modal.querySelectorAll('[data-action="pref-wish-theme"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===prefs.wishTheme)));
+ const pi=modal.querySelector('[data-action="preview-pref-interaction"]');
+ if(pi)pi.textContent=prefPreviewLabel('interaction');
+ const pw=modal.querySelector('[data-action="preview-pref-wish"]');
+ if(pw)pw.textContent=prefPreviewLabel('wish');
  const tp=modal.querySelector('[data-theme-preview]');
  if(tp){const wrap=document.createElement('div');wrap.innerHTML=themePreviewCard(prefs.theme);tp.replaceWith(wrap.firstElementChild);}
  const sw=modal.querySelector('[data-action="pref-sound"]');
@@ -1244,9 +1267,13 @@ document.addEventListener('submit',async event=>{
    if(epoch===dialogEpoch)closeModal();toast('已放进清单。');
   }else if(form.id==='wish-form'){
    const total=stats(state,localDate()).total;
-   const chosenTheme=prefs.wishTheme==='auto'?null:prefs.wishTheme;
-   const {state:nextComp,voucher}=redeemWishCard(companionBox,{text:data.get('wishText'),theme:chosenTheme},total,new Date().toISOString());
-   saveCompanion(nextComp);triggerHaptic();render();
+   let chosenTheme=prefs.wishTheme==='auto'?null:prefs.wishTheme,nextWishBag=null;
+   if(!chosenTheme){
+    const draw=drawFromShuffleBag(prefs.wishBag,WISH_THEME_IDS,companionBox.wishes[0]?.theme||null,cryptoRandom);
+    chosenTheme=draw.picked;nextWishBag=draw.bag;
+   }
+   const {state:nextComp,voucher}=redeemWishCard(companionBox,{text:data.get('wishText'),theme:chosenTheme},total,new Date().toISOString(),cryptoRandom);
+   saveCompanion(nextComp);if(nextWishBag!==null)savePrefs({wishBag:nextWishBag});triggerHaptic();render();
    if(epoch===dialogEpoch)openWishVoucher(voucher.id);
    toast(`✨ 抽中限定卡「${WISH_THEMES[voucher.theme]?.label||'星光心愿卡'}」，快截图发给那个人吧！`);
   }else if(form.id==='gift-receive-form'){
