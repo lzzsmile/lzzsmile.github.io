@@ -60,9 +60,9 @@ export const BASE_MILESTONES=Object.freeze([
 ].map(Object.freeze));
 
 export const WISH_THEMES=Object.freeze({
- 'midnight-gold':{id:'midnight-gold',label:'流金星夜',bg:['#0c1428','#1b2850','#2d224c'],border:'#f5d08a',accent:'#ffe4a3',seal:'星夜契约'},
- 'aurora-jade':{id:'aurora-jade',label:'极光翡翠',bg:['#0d262b','#17474a','#253759'],border:'#8fe6d2',accent:'#c4fff0',seal:'极光之约'},
- 'rose-dawn':{id:'rose-dawn',label:'玫瑰晨曦',bg:['#2c192d','#542b49','#7c4359'],border:'#ffc2d4',accent:'#ffe2ec',seal:'晨曦心愿'}
+ 'midnight-gold':{id:'midnight-gold',icon:'🪐',label:'流金星夜',subtitle:'旋转星盘 · 烫金黑卡',crest:'✦ CELESTIAL ASTROLABE VOUCHER ✦',bg:['#070b18','#141f42','#231942'],border:'#f5d08a',accent:'#ffe6ab',seal:'星夜契约'},
+ 'aurora-jade':{id:'aurora-jade',icon:'🌌',label:'极光翡翠',subtitle:'流动极光 · 冰晶棱镜',crest:'❖ NORDIC AURORA PRISM PASS ❖',bg:['#06181e','#0f3c41','#192c50'],border:'#7ef2d9',accent:'#c8fff3',seal:'极光之约'},
+ 'rose-dawn':{id:'rose-dawn',icon:'🌹',label:'玫瑰晨曦',subtitle:'浪漫花笺 · 丝绸火漆',crest:'❀ CHÂTEAU ROSE LOVE LETTER ❀',bg:['#24101f','#52213f','#824058'],border:'#ffc6d7',accent:'#ffe5ee',seal:'晨曦心愿'}
 });
 
 export const DEFAULT_CAPSULES=Object.freeze([

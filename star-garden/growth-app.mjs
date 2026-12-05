@@ -532,8 +532,12 @@ function openWishHouse(){
   </div>
   <form id="wish-form" class="sg-wish-form">
    <label>写下你想实现的愿望<textarea name="wishText" rows="2" maxlength="100" placeholder="比如：周末带我去吃草莓蛋糕 / 今晚帮我捏肩 20 分钟…" ${lumens.canRedeem?'required':''}></textarea></label>
-   <div class="sg-pref-pills" role="group" aria-label="心愿卡样式">
-    ${Object.values(WISH_THEMES).map(t=>`<button type="button" class="sg-pref-pill" data-action="pick-wish-theme" data-theme="${t.id}" aria-pressed="${wishDraftTheme===t.id}">${t.label}</button>`).join('')}
+   <div class="sg-theme-grid" role="group" aria-label="心愿卡样式">
+    ${Object.values(WISH_THEMES).map(t=>`<button type="button" class="sg-theme-card sg-theme-card-${t.id}" data-action="pick-wish-theme" data-theme="${t.id}" aria-pressed="${wishDraftTheme===t.id}" style="--tb1:${t.bg[0]};--tb2:${t.bg[1]};--tb3:${t.bg[2]};--tbd:${t.border}">
+     <span class="sg-theme-emo" aria-hidden="true">${t.icon}</span>
+     <b>${t.label}</b>
+     <small>${t.subtitle}</small>
+    </button>`).join('')}
    </div>
    <button type="submit" class="button primary full-width" ${lumens.canRedeem?'':'disabled'}>${lumens.canRedeem?`消耗 ${WISH_COST} 星光 · 生成心愿卡`:`还差 ${WISH_COST-lumens.available} 星光可兑换`}</button>
   </form>
@@ -541,22 +545,91 @@ function openWishHouse(){
  </div>`,'wish-house');
 }
 
+function voucherDecor(themeId){
+ if(themeId==='aurora-jade'){
+  return `<div class="sg-v-aurora-a" aria-hidden="true"></div>
+  <div class="sg-v-aurora-b" aria-hidden="true"></div>
+  <div class="sg-v-prism-sheen" aria-hidden="true"></div>
+  <svg class="sg-v-crystal-svg" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <polygon points="28,12 292,12 308,28 308,392 292,408 28,408 12,392 12,28" fill="none" stroke="rgba(126,242,217,.58)" stroke-width="1.3"/>
+   <polygon points="35,20 285,20 300,35 300,385 285,400 35,400 20,385 20,35" fill="none" stroke="rgba(200,255,243,.24)" stroke-width=".9"/>
+   <path d="M160 32l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z" fill="#c8fff3" opacity=".9"/>
+   <path d="M44 58l2 5 5 2-5 2-2 5-2-5-5-2 5-2ZM276 352l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5Z" fill="#7ef2d9" opacity=".75"/>
+  </svg>`;
+ }
+ if(themeId==='rose-dawn'){
+  return `<div class="sg-v-rose-glow" aria-hidden="true"></div>
+  <div class="sg-v-petals" aria-hidden="true"><i>🌸</i><i>✿</i><i>🌸</i><i>✦</i><i>✿</i><i>🌸</i></div>
+  <svg class="sg-v-arch-svg" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <path d="M20 404 V136 A140 120 0 0 1 300 136 V404 Z" fill="none" stroke="rgba(255,198,215,.62)" stroke-width="1.4"/>
+   <path d="M28 396 V140 A132 112 0 0 1 292 140 V396 Z" fill="none" stroke="rgba(255,229,238,.28)" stroke-width=".9" stroke-dasharray="4 4"/>
+   <g fill="none" stroke="#ffc6d7" stroke-width="1.3" opacity=".82">
+    <path d="M126 32 Q144 20 160 28 Q176 20 194 32"/>
+    <circle cx="160" cy="27" r="4.5" fill="#ff9ebb" stroke="#ffe5ee"/>
+    <circle cx="145" cy="26" r="2.2" fill="#ffd9e6"/>
+    <circle cx="175" cy="26" r="2.2" fill="#ffd9e6"/>
+   </g>
+   <g fill="#ffc6d7" opacity=".55"><circle cx="38" cy="386" r="3"/><circle cx="282" cy="386" r="3"/></g>
+  </svg>`;
+ }
+ return `<div class="sg-v-foil" aria-hidden="true"></div>
+  <svg class="sg-v-astrolabe" viewBox="0 0 260 260" aria-hidden="true">
+   <circle cx="130" cy="130" r="118" fill="none" stroke="#f5d08a" stroke-width=".9" stroke-dasharray="3 5" opacity=".45"/>
+   <circle cx="130" cy="130" r="96" fill="none" stroke="#f5d08a" stroke-width="1.1" opacity=".38"/>
+   <circle cx="130" cy="130" r="68" fill="none" stroke="#ffe6ab" stroke-width=".7" stroke-dasharray="6 4" opacity=".34"/>
+   <line x1="130" y1="6" x2="130" y2="254" stroke="#f5d08a" stroke-width=".6" opacity=".24"/>
+   <line x1="6" y1="130" x2="254" y2="130" stroke="#f5d08a" stroke-width=".6" opacity=".24"/>
+   <circle cx="226" cy="130" r="4.5" fill="#ffe6ab"/>
+   <path d="M130 12l3 8 8 3-8 3-3 8-3-8-8-3 8-3Z" fill="#ffe6ab"/>
+  </svg>
+  <svg class="sg-v-corners" viewBox="0 0 320 420" preserveAspectRatio="none" aria-hidden="true">
+   <path d="M14 48 V14 H48 M272 14 H306 V48 M306 372 V406 H272 M48 406 H14 V372" fill="none" stroke="#f5d08a" stroke-width="2.2"/>
+   <rect x="22" y="22" width="276" height="376" fill="none" stroke="rgba(245,208,138,.36)" stroke-width="1"/>
+  </svg>`;
+}
+
+function triggerVoucherBurst(themeId){
+ const card=modal.querySelector('.sg-voucher');if(!card)return;
+ card.classList.remove('is-sparking');void card.offsetWidth;card.classList.add('is-sparking');
+ if(themeId==='aurora-jade'){[2,4,5].forEach((n,i)=>setTimeout(()=>playGentleChime(n),i*90));}
+ else if(themeId==='rose-dawn'){[0,2,3].forEach((n,i)=>setTimeout(()=>playGentleChime(n),i*100));}
+ else {[0,2,4,5].forEach((n,i)=>setTimeout(()=>playGentleChime(n),i*75));}
+ const syms=themeId==='aurora-jade'?['❖','❄️','✨','💎','✦','💫']:themeId==='rose-dawn'?['🌸','🌹','💖','✨','🤍','✿']:['✦','✨','🌟','🪐','💛','💫'];
+ for(let i=0;i<10;i++){
+  setTimeout(()=>{
+   if(!card.isConnected)return;
+   const p=document.createElement('span');p.className='sg-vfx-particle sg-v-spark';
+   p.textContent=syms[i%syms.length];
+   p.style.left=`${14+Math.random()*72}%`;p.style.top=`${20+Math.random()*64}%`;
+   p.style.setProperty('--dx',`${Math.round((Math.random()-.5)*70)}px`);
+   p.style.setProperty('--dy',`${-42-Math.round(Math.random()*46)}px`);
+   card.append(p);setTimeout(()=>p.remove(),1300);
+  },i*55);
+ }
+}
+
 function openWishVoucher(id){
  const v=companionBox.wishes.find(w=>w.id===id);if(!v)return;
  const t=WISH_THEMES[v.theme]||WISH_THEMES['midnight-gold'];
  const toName=esc(state.settings.recipient||'最爱的你');
  const fromName=esc(state.settings.companion||'星伴');
+ const emblem=v.theme==='aurora-jade'?'❖':v.theme==='rose-dawn'?'♥':'✦';
  openModal('星光心愿凭证卡',`<div class="sg-voucher-wrap">
-  <article class="sg-voucher" style="--vb1:${t.bg[0]};--vb2:${t.bg[1]};--vb3:${t.bg[2]};--vborder:${t.border};--vaccent:${t.accent}">
+  <article class="sg-voucher sg-voucher-${t.id}" data-action="spark-voucher" data-theme="${t.id}" style="--vb1:${t.bg[0]};--vb2:${t.bg[1]};--vb3:${t.bg[2]};--vborder:${t.border};--vaccent:${t.accent}">
+   ${voucherDecor(t.id)}
    <div class="sg-voucher-frame">
-    <div class="sg-voucher-crest">✦ STARLIGHT WISH VOUCHER ✦</div>
+    <div class="sg-voucher-crest">${t.crest}</div>
+    <h3 class="sg-voucher-heading">${t.id==='rose-dawn'?'星 愿 花 笺':t.id==='aurora-jade'?'极 光 誓 约 卡':'星 夜 许 愿 契'}</h3>
     <div class="sg-voucher-to">许愿人 · ${toName}</div>
-    <blockquote class="sg-voucher-wish">「${esc(v.text)}」</blockquote>
+    <blockquote class="sg-voucher-wish">${t.id==='rose-dawn'?`“ ${esc(v.text)} ”`:`「${esc(v.text)}」`}</blockquote>
     <div class="sg-voucher-sign">
      <span class="sg-voucher-av">${companion(state.settings,'hug',{medallion:false})}</span>
      <div><b>专属兑现人：${fromName}</b><small>${v.createdAt.slice(0,10)} · ${esc(v.serial)}</small></div>
     </div>
-    <div class="sg-voucher-seal">${v.fulfilled?'💛 心愿已甜蜜兑现':`✦ ${t.seal} · 凭此截图微信兑现 ✦`}</div>
+    <div class="sg-voucher-seal-wrap">
+     <span class="sg-voucher-stamp" aria-hidden="true">${emblem}</span>
+     <span class="sg-voucher-seal">${v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭截图微信兑现`}</span>
+    </div>
    </div>
   </article>
   <div class="sg-voucher-actions">
@@ -567,6 +640,7 @@ function openWishVoucher(id){
    </div>
   </div>
  </div>`,'voucher');
+ setTimeout(()=>triggerVoucherBurst(t.id),80);
 }
 
 function wrapCanvasLines(ctx,text,maxWidth){
@@ -580,6 +654,12 @@ function wrapCanvasLines(ctx,text,maxWidth){
  return lines.slice(0,5);
 }
 
+function drawFourPointStar(g,cx,cy,r,color){
+ g.save();g.fillStyle=color;g.beginPath();
+ for(let i=0;i<8;i++){const rad=i%2?r*.28:r,a=i*Math.PI/4;g.lineTo(cx+Math.cos(a)*rad,cy+Math.sin(a)*rad);}
+ g.closePath();g.fill();g.restore();
+}
+
 function saveVoucherPNG(id){
  const v=companionBox.wishes.find(w=>w.id===id);if(!v)return;
  const t=WISH_THEMES[v.theme]||WISH_THEMES['midnight-gold'];
@@ -589,35 +669,103 @@ function saveVoucherPNG(id){
  const grad=g.createLinearGradient(0,0,W,H);
  grad.addColorStop(0,t.bg[0]);grad.addColorStop(.52,t.bg[1]);grad.addColorStop(1,t.bg[2]);
  g.fillStyle=grad;g.fillRect(0,0,W,H);
- for(let i=0;i<42;i++){
-  const x=((i*173+61)%980)+50,y=((i*239+83)%1320)+60,r=(i%3)+1.2;
-  g.fillStyle=`rgba(255,244,210,${((i%5)+2)*0.09})`;
-  g.beginPath();g.arc(x,y,r*2.2,0,Math.PI*2);g.fill();
+
+ if(t.id==='aurora-jade'){
+  // Flowing northern lights waves
+  for(const [y0,c1,c2] of [[240,'rgba(111,255,233,.34)','rgba(114,239,221,0)'],[390,'rgba(184,146,255,.26)','rgba(126,242,217,0)']]){
+   const ag=g.createLinearGradient(0,y0-160,0,y0+260);ag.addColorStop(0,c2);ag.addColorStop(.45,c1);ag.addColorStop(1,c2);
+   g.fillStyle=ag;g.beginPath();g.moveTo(0,y0);
+   g.bezierCurveTo(W*.28,y0-130,W*.68,y0+130,W,y0-40);
+   g.lineTo(W,y0+220);g.bezierCurveTo(W*.65,y0+320,W*.3,y0+100,0,y0+240);g.closePath();g.fill();
+  }
+  // Octagonal crystal-cut prism border
+  const oct=(pad,lw,alpha)=>{
+   const c=68;g.save();g.strokeStyle=t.border;g.lineWidth=lw;g.globalAlpha=alpha;g.beginPath();
+   g.moveTo(pad+c,pad);g.lineTo(W-pad-c,pad);g.lineTo(W-pad,pad+c);g.lineTo(W-pad,H-pad-c);
+   g.lineTo(W-pad-c,H-pad);g.lineTo(pad+c,H-pad);g.lineTo(pad,H-pad-c);g.lineTo(pad,pad+c);g.closePath();g.stroke();g.restore();
+  };
+  oct(54,4,.85);oct(74,2,.38);
+  for(let i=0;i<36;i++){drawFourPointStar(g,((i*197+80)%920)+80,((i*251+90)%1240)+100,(i%3)*4+6,`rgba(200,255,243,${0.2+(i%4)*0.12})`);}
+  drawFourPointStar(g,W/2,132,26,t.accent);
+ }else if(t.id==='rose-dawn'){
+  // Soft champagne rose glow & drifting petals
+  const rg=g.createRadialGradient(W/2,H*.42,40,W/2,H*.42,560);
+  rg.addColorStop(0,'rgba(255,190,212,.26)');rg.addColorStop(1,'rgba(255,190,212,0)');
+  g.fillStyle=rg;g.fillRect(0,0,W,H);
+  for(let i=0;i<24;i++){
+   g.save();g.translate(((i*181+90)%900)+90,((i*227+110)%1200)+120);g.rotate(i*.7);
+   g.fillStyle=`rgba(255,198,215,${0.12+(i%4)*0.07})`;
+   g.beginPath();g.ellipse(0,0,18+(i%3)*6,9+(i%2)*4,0,0,Math.PI*2);g.fill();g.restore();
+  }
+  // Arch filigree frame
+  const arch=(pad,lw,alpha,dash=[])=>{
+   g.save();g.strokeStyle=t.border;g.lineWidth=lw;g.globalAlpha=alpha;g.setLineDash(dash);g.beginPath();
+   const r=(W-pad*2)/2;
+   g.moveTo(pad,H-pad);g.lineTo(pad,pad+r*.72);g.arc(W/2,pad+r*.72,r,Math.PI,0,false);g.lineTo(W-pad,H-pad);g.closePath();g.stroke();g.restore();
+  };
+  arch(60,4,.82);arch(80,2,.42,[10,10]);
+  // Botanical blossom crest at arch apex
+  g.save();g.fillStyle='#ff9ebb';
+  for(let k=0;k<5;k++){const a=k*Math.PI*2/5;g.beginPath();g.arc(W/2+Math.cos(a)*14,132+Math.sin(a)*14,11,0,Math.PI*2);g.fill();}
+  g.fillStyle='#fff3d6';g.beginPath();g.arc(W/2,132,7,0,Math.PI*2);g.fill();g.restore();
+ }else{
+  // Midnight Gold Astrolabe & art-deco corner brackets
+  g.save();g.translate(W/2,H*.48);g.strokeStyle=t.border;
+  for(const [r,a,d] of [[390,.28,[8,12]],[320,.34,[]],[235,.22,[14,10]]]){
+   g.globalAlpha=a;g.lineWidth=2.5;g.setLineDash(d);g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.stroke();
+  }
+  g.setLineDash([]);g.globalAlpha=.2;g.beginPath();g.moveTo(-420,0);g.lineTo(420,0);g.moveTo(0,-420);g.lineTo(0,420);g.stroke();
+  g.globalAlpha=.9;g.fillStyle=t.accent;g.beginPath();g.arc(320,0,11,0,Math.PI*2);g.fill();
+  g.restore();
+  for(let i=0;i<44;i++){drawFourPointStar(g,((i*173+61)%960)+60,((i*239+83)%1300)+70,(i%3)*3+5,`rgba(255,236,184,${0.18+(i%5)*0.11})`);}
+  // Art-deco notched corner brackets + thin inner frame
+  g.strokeStyle=t.border;g.lineWidth=6;
+  const br=(x,y,dx,dy)=>{g.beginPath();g.moveTo(x,y+dy*92);g.lineTo(x,y);g.lineTo(x+dx*92,y);g.stroke();};
+  br(52,52,1,1);br(W-52,52,-1,1);br(W-52,H-52,-1,-1);br(52,H-52,1,-1);
+  g.globalAlpha=.4;g.lineWidth=2;g.strokeRect(76,76,W-152,H-152);g.globalAlpha=1;
+  drawFourPointStar(g,W/2,130,22,t.border);
  }
- g.strokeStyle=t.border;g.lineWidth=4;g.strokeRect(56,56,W-112,H-112);
- g.globalAlpha=.45;g.lineWidth=2;g.strokeRect(74,74,W-148,H-148);g.globalAlpha=1;
+
+ // Shared ceremonial typography tuned per theme
  g.fillStyle=t.border;g.textAlign='center';
- g.font='600 28px -apple-system,"PingFang SC",sans-serif';
- g.fillText('✦   S T A R L I G H T   W I S H   ✦',W/2,175);
+ g.font='600 24px -apple-system,"PingFang SC",sans-serif';
+ g.fillText(t.crest,W/2,216);
  g.font='700 54px -apple-system,"PingFang SC",sans-serif';
- g.fillStyle='#ffffff';g.fillText('星 光 心 愿 兑 换 卡',W/2,260);
+ g.fillStyle='#ffffff';
+ g.fillText(t.id==='rose-dawn'?'星 愿 花 笺':t.id==='aurora-jade'?'极 光 誓 约 卡':'星 夜 许 愿 契',W/2,298);
  const toName=state.settings.recipient||'最爱的你';
  const fromName=state.settings.companion||'星伴';
- g.font='500 32px -apple-system,"PingFang SC",sans-serif';
- g.fillStyle=t.accent;g.fillText(`许愿人：${toName}`,W/2,338);
- g.fillStyle='rgba(255,255,255,0.07)';
- g.fillRect(118,410,W-236,520);
- g.strokeStyle=t.border;g.globalAlpha=.35;g.lineWidth=2;g.strokeRect(118,410,W-236,520);g.globalAlpha=1;
+ g.font='500 31px -apple-system,"PingFang SC",sans-serif';
+ g.fillStyle=t.accent;g.fillText(`许愿人 · ${toName}`,W/2,368);
+
+ // Quote chamber
+ g.fillStyle=t.id==='rose-dawn'?'rgba(255,235,242,0.1)':'rgba(255,255,255,0.08)';
+ g.fillRect(126,435,W-252,470);
+ g.strokeStyle=t.border;g.globalAlpha=.4;g.lineWidth=2;g.strokeRect(126,435,W-252,470);g.globalAlpha=1;
  g.fillStyle='#ffffff';g.font='600 48px -apple-system,"PingFang SC",sans-serif';
- const lines=wrapCanvasLines(g,`「${v.text}」`,W-320);
- const startY=670-((lines.length-1)*36);
- lines.forEach((ln,idx)=>g.fillText(ln,W/2,startY+idx*72));
+ const quoted=t.id==='rose-dawn'?`“ ${v.text} ”`:`「${v.text}」`;
+ const lines=wrapCanvasLines(g,quoted,W-340);
+ const startY=675-((lines.length-1)*38);
+ lines.forEach((ln,idx)=>g.fillText(ln,W/2,startY+idx*76));
+
+ // Signature & custom stamp
  g.fillStyle=t.accent;g.font='600 34px -apple-system,"PingFang SC",sans-serif';
- g.fillText(`专属兑现人：${fromName}`,W/2,1060);
- g.fillStyle='rgba(255,255,255,0.68)';g.font='400 26px -apple-system,"PingFang SC",sans-serif';
- g.fillText(`签发日期 ${v.createdAt.slice(0,10)}   ·   编号 ${v.serial}`,W/2,1118);
- g.fillStyle=t.border;g.font='700 30px -apple-system,"PingFang SC",sans-serif';
- g.fillText(v.fulfilled?'💛 心愿已甜蜜兑现':`✦ ${t.seal} · 凭此卡截图发微信即可兑现 ✦`,W/2,1248);
+ g.fillText(`专属兑现人：${fromName}`,W/2,1022);
+ g.fillStyle='rgba(255,255,255,0.7)';g.font='400 25px -apple-system,"PingFang SC",sans-serif';
+ g.fillText(`${v.createdAt.slice(0,10)}   ·   ${v.serial}`,W/2,1076);
+
+ // Theme wax/prism/gold seal circle
+ g.save();
+ const sealFill=t.id==='rose-dawn'?'#b83a5e':t.id==='aurora-jade'?'rgba(126,242,217,0.22)':'rgba(245,208,138,0.2)';
+ g.fillStyle=sealFill;g.beginPath();g.arc(W/2,1184,54,0,Math.PI*2);g.fill();
+ g.strokeStyle=t.border;g.lineWidth=3.5;g.beginPath();g.arc(W/2,1184,54,0,Math.PI*2);g.stroke();
+ g.lineWidth=1.5;g.globalAlpha=.65;g.beginPath();g.arc(W/2,1184,43,0,Math.PI*2);g.stroke();g.globalAlpha=1;
+ g.fillStyle=t.id==='rose-dawn'?'#ffe8f0':t.border;g.font='700 42px -apple-system,"PingFang SC",sans-serif';
+ g.fillText(t.id==='aurora-jade'?'❖':t.id==='rose-dawn'?'♥':'✦',W/2,1199);
+ g.restore();
+
+ g.fillStyle=t.border;g.font='700 28px -apple-system,"PingFang SC",sans-serif';
+ g.fillText(v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭此卡截图微信兑现`,W/2,1296);
  canvas.toBlob(blob=>{
   if(!blob)return;
   const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -845,6 +993,7 @@ const actions={
  'wish-house':openWishHouse,
  'pick-wish-theme':el=>{if(Object.hasOwn(WISH_THEMES,el.dataset.theme)){wishDraftTheme=el.dataset.theme;modal.querySelectorAll('[data-action="pick-wish-theme"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===wishDraftTheme)));}},
  'open-voucher':el=>openWishVoucher(el.dataset.id),
+ 'spark-voucher':el=>{triggerHaptic();triggerVoucherBurst(el.dataset.theme);},
  'save-voucher-png':el=>saveVoucherPNG(el.dataset.id),
  'toggle-voucher':el=>{try{const {state:next,voucher}=toggleWishFulfilled(companionBox,el.dataset.id);saveCompanion(next);playGentleChime(5);openWishVoucher(voucher.id);render();}catch(e){modalError(e);}},
  'starlight-post':()=>openStarlightPost('receive'),
