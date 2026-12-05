@@ -552,6 +552,154 @@ dialog:not(.celebration-dialog) .modal-error{color:var(--danger-ink)}
 }
 .sg-post-tab[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
 .sg-post-pane{display:grid;gap:12px}
+.sg-code-output{margin-top:10px;width:100%;font-size:12.5px!important;line-height:1.45;word-break:break-all}
+.sg-cap-section{display:grid;gap:8px}
+.sg-cap-section h4{margin:2px 0 0;font-size:12.5px;font-weight:650;color:var(--accent);letter-spacing:.03em}
+.sg-capsule-item.is-custom{border-color:rgba(255,208,138,.4);background:rgba(255,208,138,.09)}
+
+/* Mood Interactive VFX & Persistent Stage Atmospheres */
+.sg-mood-vfx{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+.sg-mood-tag{
+ position:absolute;right:2px;bottom:2px;width:28px;height:28px;border-radius:50%;
+ background:rgba(14,20,42,.82);border:1.5px solid var(--accent);
+ display:grid;place-items:center;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.35);
+ animation:sgTagPop .4s var(--spring);z-index:6;
+}
+@keyframes sgTagPop{from{transform:scale(0)}}
+
+/* Ambient Mood Glows on Courtyard Stage */
+.sg-stage[data-mood="hug"]::after{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
+ background:radial-gradient(circle at 42% 68%,rgba(255,152,184,.34),rgba(255,208,138,.12) 45%,transparent 72%);
+ animation:sgHugPulse 2.4s ease-in-out infinite;
+}
+@keyframes sgHugPulse{50%{opacity:.55;transform:scale(1.06)}}
+.sg-stage[data-mood="tired"]::after{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
+ background:radial-gradient(circle at 42% 68%,rgba(143,230,210,.26),rgba(185,163,255,.14) 48%,transparent 74%);
+}
+.sg-stage[data-mood="sleep"]::after{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
+ background:linear-gradient(180deg,rgba(8,10,28,.45),rgba(12,16,42,.22));
+}
+.sg-stage[data-mood="happy"]::after{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
+ background:radial-gradient(circle at 44% 62%,rgba(255,222,125,.28),transparent 66%);
+}
+
+/* Companion Action Animations per Mood */
+.sg-companion-btn.is-anim-hug{animation:sgCompanionHug 1.85s var(--ease)!important}
+@keyframes sgCompanionHug{
+ 0%{transform:scale(1) translateY(0)}
+ 22%{transform:scale(1.22) translateY(-10px) rotate(-5deg)}
+ 45%{transform:scale(1.16) translateY(-6px) rotate(5deg)}
+ 68%{transform:scale(1.2) translateY(-8px) rotate(-3deg)}
+ 100%{transform:scale(1) translateY(0) rotate(0)}
+}
+.sg-companion-btn.is-anim-happy{animation:sgCompanionHappy 1.35s var(--ease)!important}
+@keyframes sgCompanionHappy{
+ 0%,100%{transform:translateY(0) scale(1)}
+ 20%{transform:translateY(-22px) scale(1.12,1.06) rotate(-7deg)}
+ 40%{transform:translateY(2px) scale(1.08,.92) rotate(0)}
+ 62%{transform:translateY(-18px) scale(1.1,1.05) rotate(7deg)}
+ 82%{transform:translateY(1px) scale(1.04,.96) rotate(0)}
+}
+.sg-companion-btn.is-anim-tired{animation:sgCompanionTired 2s ease-in-out!important}
+@keyframes sgCompanionTired{
+ 0%,100%{transform:translateY(0) scale(1)}
+ 40%{transform:translateY(-6px) scale(1.06)}
+ 75%{transform:translateY(-2px) scale(1.03)}
+}
+.sg-companion-btn.is-anim-sleep{animation:sgCompanionSleep 2.2s ease-in-out!important}
+@keyframes sgCompanionSleep{
+ 0%,100%{transform:rotate(0) translateY(0)}
+ 30%{transform:rotate(-8deg) translateY(3px)}
+ 70%{transform:rotate(7deg) translateY(4px)}
+}
+
+/* Hug Embrace Visuals: Luminous Sweeping Arms + Rose-Gold Heartbeat Rings */
+.sg-hug-embrace{position:absolute;inset:0;display:grid;place-items:center}
+.sg-hug-glow{
+ position:absolute;left:42%;top:66%;width:240px;height:240px;border-radius:50%;
+ transform:translate(-50%,-50%) scale(.4);opacity:0;
+ background:radial-gradient(circle,rgba(255,170,196,.72),rgba(255,212,148,.34) 45%,transparent 72%);
+ animation:sgHugGlow 1.9s var(--ease) forwards;
+}
+@keyframes sgHugGlow{
+ 0%{opacity:0;transform:translate(-50%,-50%) scale(.35)}
+ 30%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}
+ 65%{opacity:.85;transform:translate(-50%,-50%) scale(1)}
+ 100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)}
+}
+.sg-hug-ring{
+ position:absolute;left:42%;top:66%;width:110px;height:110px;border-radius:50%;
+ border:2px solid rgba(255,188,208,.9);transform:translate(-50%,-50%) scale(.7);opacity:0;
+ animation:sgHugRing 1.5s var(--ease) forwards;
+}
+.sg-hug-ring-2{border-color:rgba(255,218,148,.85);animation-delay:.22s}
+@keyframes sgHugRing{0%{opacity:.95;transform:translate(-50%,-50%) scale(.65)}100%{opacity:0;transform:translate(-50%,-50%) scale(2.55)}}
+.sg-hug-arms{
+ position:absolute;left:42%;top:66%;width:230px;height:160px;
+ transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 0 14px rgba(255,170,196,.75));
+}
+.sg-hug-arm-l{transform-origin:left center;animation:sgArmL 1.85s var(--ease) forwards}
+.sg-hug-arm-r{transform-origin:right center;animation:sgArmR 1.85s var(--ease) forwards}
+@keyframes sgArmL{
+ 0%{opacity:0;transform:translateX(-68px) scale(.8)}
+ 26%{opacity:.95;transform:translateX(8px) scale(1.04)}
+ 65%{opacity:.9;transform:translateX(4px) scale(1)}
+ 100%{opacity:0;transform:translateX(-24px) scale(.94)}
+}
+@keyframes sgArmR{
+ 0%{opacity:0;transform:translateX(68px) scale(.8)}
+ 26%{opacity:.95;transform:translateX(-8px) scale(1.04)}
+ 65%{opacity:.9;transform:translateX(-4px) scale(1)}
+ 100%{opacity:0;transform:translateX(24px) scale(.94)}
+}
+
+/* Happy Corona, Tired Healing Dome, Sleep Crescent Veil */
+.sg-happy-corona{
+ position:absolute;left:42%;top:64%;width:240px;height:240px;border-radius:50%;
+ transform:translate(-50%,-50%) scale(.3);
+ background:conic-gradient(from 0deg,rgba(255,224,130,.42),transparent 25deg,rgba(255,178,208,.36) 45deg,transparent 75deg,rgba(143,230,210,.36) 115deg,transparent 145deg,rgba(255,224,130,.42) 180deg,transparent 210deg,rgba(255,178,208,.36) 250deg,transparent 290deg,rgba(255,224,130,.42));
+ -webkit-mask:radial-gradient(circle,transparent 22%,#000 42%,transparent 72%);
+ mask:radial-gradient(circle,transparent 22%,#000 42%,transparent 72%);
+ animation:sgCorona 1.5s var(--ease) forwards;
+}
+@keyframes sgCorona{0%{opacity:0;transform:translate(-50%,-50%) scale(.4) rotate(0)}30%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.5) rotate(80deg)}}
+
+.sg-heal-dome{
+ position:absolute;left:42%;top:66%;width:154px;height:154px;border-radius:50%;
+ transform:translate(-50%,-50%) scale(.5);
+ border:2px solid rgba(162,242,226,.78);
+ background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.32),rgba(143,230,210,.14) 55%,rgba(185,163,255,.16));
+ box-shadow:0 0 28px rgba(143,230,210,.45),inset 0 0 22px rgba(255,255,255,.28);
+ animation:sgDome 2.1s var(--ease) forwards;
+}
+@keyframes sgDome{0%{opacity:0;transform:translate(-50%,-50%) scale(.45)}28%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}75%{opacity:.85;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.18)}}
+
+.sg-sleep-veil{position:absolute;inset:0;background:radial-gradient(circle at 42% 52%,rgba(125,146,245,.22),rgba(8,10,28,.45) 70%);animation:sgSleepVeil 2.2s ease forwards}
+.sg-sleep-moon{
+ position:absolute;left:42%;top:36%;font-size:30px;transform:translate(-50%,-50%);
+ filter:drop-shadow(0 0 16px rgba(255,232,158,.9));animation:sgMoonFloat 2.1s var(--ease) forwards;
+}
+@keyframes sgSleepVeil{0%{opacity:0}25%{opacity:1}80%{opacity:.9}100%{opacity:0}}
+@keyframes sgMoonFloat{0%{opacity:0;transform:translate(-50%,12px) scale(.6)}35%{opacity:1;transform:translate(-50%,-6px) scale(1.15)}100%{opacity:0;transform:translate(-50%,-24px) scale(1)}}
+
+/* Mood Burst Particles */
+.sg-vfx-particle{position:absolute;z-index:9;pointer-events:none;font-size:18px;animation:sgVfxFly 1.45s var(--ease) forwards}
+.sg-vfx-confetti{font-size:17px;animation-duration:1.35s}
+.sg-vfx-zzz{font-size:15px;font-weight:800;color:#ffeeb0;text-shadow:0 0 10px rgba(255,230,150,.75);animation-duration:1.85s}
+.sg-vfx-bubble{
+ border-radius:50%;border:1.5px solid rgba(255,255,255,.72);
+ background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.75),rgba(143,230,210,.2) 60%,rgba(195,165,255,.15));
+ box-shadow:0 0 10px rgba(143,230,210,.4);animation-duration:1.85s;
+}
+@keyframes sgVfxFly{
+ 0%{opacity:0;transform:translate(-50%,0) scale(.4)}
+ 18%{opacity:1;transform:translate(calc(-50% + var(--dx,0px) * .25),calc(var(--dy,-80px) * .25)) scale(1.15)}
+ 100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),var(--dy,-80px)) scale(.85)}
+}
 
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}

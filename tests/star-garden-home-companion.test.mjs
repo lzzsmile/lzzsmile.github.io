@@ -72,6 +72,13 @@ test('starlight gift code encodes UTF-8 WeChat messages and claims bonus idempot
  assert.equal(second.alreadyClaimed,true);
  assert.equal(second.addedBonus,0);
  assert.equal(second.state.bonusLumens,100);
+ assert.equal(second.isNewCapsule,false);
+ // Even a bonus-only or title-only gift always adds a visible capsule
+ const bonusOnly=encodeStarlightGift({id:'gift-bonus-only',bonusLumens:50});
+ const third=applyStarlightGift(second.state,bonusOnly,'2026-12-05T12:10:00Z');
+ assert.equal(third.isNewCapsule,true);
+ assert.equal(third.state.customCapsules.length,2);
+ assert.match(third.state.customCapsules[0].title,/红包/);
 });
 
 test('special day detection and living garden flora stages work cleanly',()=>{

@@ -23,7 +23,7 @@ const button=(text,action,cls='primary',attrs='')=>`<button type="button" class=
 
 let state=emptyState(),companionBox=emptyCompanionState(),prefs={interaction:'auto',theme:'auto',sound:true},storageError='',legacyRaw='',legacyError='',view='today',selectedDate=localDate(),visibleMonth=localDate().slice(0,7),weekAnchor=localDate(),calendarExpanded=false,dayWhenOpened=localDate(),cleanup=()=>{},dialogKind='',opener=null,lastPageTrigger=null,inputMethod='keyboard',suppressPop=false,mutationBusy=false,toastTimer,updateStatus={supported:'serviceWorker' in navigator},updater,updateDeferred=false,resonating=false,tapIdx=0,typeTimer=0;
 const homeCompanion=createHomeCompanionSession();
-let photoController,photoCleanup,photoGeneration=0,draftAvatar,draftShirt,settingsSnapshot,importCandidate,importCompanionRaw=null,importExpected,deleteCandidate,dialogEpoch=0,hapticEl=null,wishDraftTheme='midnight-gold',postTab='receive',postBonus=0,postIcon='💌',lastGeneratedCode='';
+let photoController,photoCleanup,photoGeneration=0,draftAvatar,draftShirt,settingsSnapshot,importCandidate,importCompanionRaw=null,importExpected,deleteCandidate,dialogEpoch=0,hapticEl=null,wishDraftTheme='midnight-gold',postTab='receive',postBonus=0,postIcon='💌',lastGeneratedCode='',lastGeneratedSummary='';
 
 // Gentle crystal chime for companion badge taps (WebAudio, zero external assets)
 let chimeCtx=null;
@@ -186,9 +186,10 @@ function homeStage(s,doneCount,totalCount){
  const unreadCapsules=companionBox.customCapsules.filter(c=>!companionBox.openedCapsules.includes(c.id)).length;
  const dayTag=special.togetherDays?` · 在一起 ${special.togetherDays} 天`:(s.days?` · 相伴 ${s.days} 天`:'');
  return `${special.banner?`<div class="sg-special-banner"><span>${esc(special.banner)}</span><button type="button" class="sg-special-btn" data-action="special-celebration">放一场星雨</button></div>`:''}
- <section class="sg-stage ${resonating?'is-resonating':''}" style="--g:${ratio.toFixed(3)}" ${greeting?`data-home-greeting="${greeting.id}" data-home-visit="${greeting.visit}"`:''}>
+ <section class="sg-stage ${resonating?'is-resonating':''}" data-mood="${mood?.id||''}" style="--g:${ratio.toFixed(3)}" ${greeting?`data-home-greeting="${greeting.id}" data-home-visit="${greeting.visit}"`:''}>
   <div class="sg-stage-stars" aria-hidden="true">${STAGE_STARS}</div>
   <span class="sg-orb" aria-hidden="true"></span>
+  <div class="sg-mood-vfx" aria-hidden="true"></div>
   <div class="sg-bubble" role="status" aria-live="polite">
    <div class="sg-bubble-top">
     <span class="sg-bubble-who">${who}${dayTag}</span>
@@ -205,12 +206,13 @@ function homeStage(s,doneCount,totalCount){
   <div class="sg-stage-cast">
    <button type="button" class="sg-companion-btn" data-action="tap-companion" data-focus-key="stage-companion" aria-label="和${who}互动">
     ${companion(state.settings,pose,{medallion:true})}
+    ${mood?`<span class="sg-mood-tag" aria-hidden="true">${mood.icon}</span>`:''}
    </button>
    <div class="sg-lantern" aria-hidden="true"><span class="sg-lantern-glow"></span>${lanternSVG()}</div>
   </div>
   <div class="sg-stage-meta">
    <span class="sg-stage-pill">✦ ${s.total} 步</span>
-   <button type="button" class="sg-capsule-pill" data-action="open-capsules" data-focus-key="open-capsules">💌 锦囊${unreadCapsules?`<i class="sg-unread-dot" aria-label="有新来信"></i>`:''}</button>
+   <button type="button" class="sg-capsule-pill" data-action="open-capsules" data-focus-key="open-capsules">💌 锦囊${companionBox.customCapsules.length?` · ${companionBox.customCapsules.length}`:''}${unreadCapsules?`<i class="sg-unread-dot" aria-label="有新来信"></i>`:''}</button>
   </div>
  </section>
  <div class="sg-mood-bar" role="group" aria-label="今天的状态">
@@ -235,6 +237,105 @@ function typeBubble(text){
   el.innerHTML=esc(text.slice(0,i))+(i<text.length?'<span class="sg-caret"></span>':'');
   if(i>=text.length)clearInterval(typeTimer);
  },34);
+}
+
+function playMoodAudio(moodId){
+ if(moodId==='hug'){playGentleChime(0);setTimeout(()=>playGentleChime(2),90);setTimeout(()=>playGentleChime(4),190);setTimeout(triggerHaptic,150);}
+ else if(moodId==='happy'){[0,2,3,5].forEach((n,i)=>setTimeout(()=>playGentleChime(n),i*75));}
+ else if(moodId==='tired'){playGentleChime(1);setTimeout(()=>playGentleChime(3),160);}
+ else if(moodId==='sleep'){playGentleChime(4);setTimeout(()=>playGentleChime(2),180);setTimeout(()=>playGentleChime(0),380);}
+}
+
+function playMoodVFX(moodId){
+ const stage=app.querySelector('.sg-stage');if(!stage)return;
+ const vfx=stage.querySelector('.sg-mood-vfx');
+ const btn=stage.querySelector('.sg-companion-btn');
+ const med=stage.querySelector('.sg-medallion');
+ playMoodAudio(moodId);
+ if(med){med.classList.remove('is-burst');void med.offsetWidth;med.classList.add('is-burst');}
+ if(btn){
+  btn.classList.remove('is-anim-hug','is-anim-happy','is-anim-tired','is-anim-sleep');
+  void btn.offsetWidth;
+  btn.classList.add(`is-anim-${moodId}`);
+  setTimeout(()=>btn.classList.remove(`is-anim-${moodId}`),2200);
+ }
+ if(!vfx)return;
+ vfx.innerHTML='';
+ if(moodId==='hug'){
+  vfx.innerHTML=`<div class="sg-hug-embrace">
+   <div class="sg-hug-glow"></div>
+   <div class="sg-hug-ring sg-hug-ring-1"></div>
+   <div class="sg-hug-ring sg-hug-ring-2"></div>
+   <svg class="sg-hug-arms" viewBox="0 0 260 180" aria-hidden="true">
+    <defs>
+     <linearGradient id="sgHugArmG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd8a8" stop-opacity=".95"/>
+      <stop offset=".55" stop-color="#ff9eb8" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#ffe7b8" stop-opacity=".95"/>
+     </linearGradient>
+    </defs>
+    <path class="sg-hug-arm-l" d="M-12 72 C32 54, 72 86, 128 106 C144 112, 140 132, 120 128 C70 118, 26 98, -14 112 Z" fill="url(#sgHugArmG)"/>
+    <path class="sg-hug-arm-r" d="M272 72 C228 54, 188 86, 132 106 C116 112, 120 132, 140 128 C190 118, 234 98, 274 112 Z" fill="url(#sgHugArmG)"/>
+   </svg>
+  </div>`;
+  const syms=['💛','🫂','💖','✨','🤍','💛','✨','💖','🫂','💛'];
+  syms.forEach((sym,i)=>{
+   setTimeout(()=>{
+    if(!stage.isConnected)return;
+    const p=document.createElement('span');p.className='sg-vfx-particle sg-vfx-heart';
+    p.textContent=sym;
+    p.style.left=`${42+(Math.random()-.5)*40}%`;
+    p.style.top=`${68+(Math.random()-.5)*14}%`;
+    p.style.setProperty('--dx',`${Math.round((Math.random()-.5)*96)}px`);
+    p.style.setProperty('--dy',`${-76-Math.round(Math.random()*58)}px`);
+    stage.append(p);setTimeout(()=>p.remove(),1500);
+   },i*80);
+  });
+ }else if(moodId==='happy'){
+  vfx.innerHTML='<div class="sg-happy-corona"></div>';
+  const syms=['✨','🌟','🌸','💛','🎉','💫','☀️','✨','🌸','🌟','💛','💫','🎉','✨'];
+  syms.forEach((sym,i)=>{
+   setTimeout(()=>{
+    if(!stage.isConnected)return;
+    const p=document.createElement('span');p.className='sg-vfx-particle sg-vfx-confetti';
+    p.textContent=sym;
+    const angle=(-Math.PI*0.88)+(i/(syms.length-1))*Math.PI*0.76;
+    const dist=78+Math.random()*55;
+    p.style.left='43%';p.style.top='66%';
+    p.style.setProperty('--dx',`${Math.round(Math.cos(angle)*dist)}px`);
+    p.style.setProperty('--dy',`${Math.round(Math.sin(angle)*dist)-20}px`);
+    stage.append(p);setTimeout(()=>p.remove(),1400);
+   },i*45);
+  });
+ }else if(moodId==='tired'){
+  vfx.innerHTML='<div class="sg-heal-dome"></div>';
+  for(let i=0;i<10;i++){
+   setTimeout(()=>{
+    if(!stage.isConnected)return;
+    const p=document.createElement('span');p.className='sg-vfx-particle sg-vfx-bubble';
+    const sz=12+Math.round(Math.random()*16);
+    p.style.width=`${sz}px`;p.style.height=`${sz}px`;
+    p.style.left=`${24+Math.random()*52}%`;p.style.top=`${76+Math.random()*12}%`;
+    p.style.setProperty('--dx',`${Math.round((Math.random()-.5)*46)}px`);
+    p.style.setProperty('--dy',`${-90-Math.round(Math.random()*60)}px`);
+    stage.append(p);setTimeout(()=>p.remove(),1900);
+   },i*110);
+  }
+ }else if(moodId==='sleep'){
+  vfx.innerHTML='<div class="sg-sleep-veil"><span class="sg-sleep-moon">🌙</span></div>';
+  ['Z','z','✦','z','🌙','✦'].forEach((sym,i)=>{
+   setTimeout(()=>{
+    if(!stage.isConnected)return;
+    const p=document.createElement('span');p.className='sg-vfx-particle sg-vfx-zzz';
+    p.textContent=sym;
+    p.style.left=`${46+i*3}%`;p.style.top=`${56-(i%2)*5}%`;
+    p.style.setProperty('--dx',`${18+Math.round(Math.random()*28)}px`);
+    p.style.setProperty('--dy',`${-66-Math.round(Math.random()*36)}px`);
+    stage.append(p);setTimeout(()=>p.remove(),1900);
+   },i*220);
+  });
+ }
+ setTimeout(()=>{if(vfx.isConnected&&stage.dataset.mood===moodId)vfx.classList.add('is-settled');},1900);
 }
 
 function burstCompanionBadge(){
@@ -361,7 +462,7 @@ function setCalendarExpanded(expanded){
  render();const toggle=app.querySelector('[data-focus-key="calendar-toggle"]');focusControl(toggle);if(inputMethod==='keyboard')toggle.scrollIntoView({block:'nearest'});
 }
 function openModal(title,body,kind='',wide=false){dialogEpoch++;const wasOpen=modal.open;cleanup();cleanup=()=>{};stopPhoto();if(!wasOpen){opener=lastPageTrigger||rememberFocus(document.activeElement);lastPageTrigger=null;history.pushState({growthDialog:true},'',location.href);}dialogKind=kind;modal.className=wide==='celebration'?'celebration-dialog':wide?'interaction-dialog':'';modal.innerHTML=`<div class="modal-top"><h2 id="modal-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="modal-body">${body}</div><p class="modal-error" role="alert"></p>`;if(inputMethod==='pointer')modal.querySelector('[autofocus]')?.removeAttribute('autofocus');if(!wasOpen)modal.showModal();document.body.classList.add('modal-open');modal.scrollTop=0;const initial=(inputMethod==='keyboard'&&modal.querySelector('[autofocus]'))||modal.querySelector('.modal-top button');focusControl(initial);}
-function closeModal(fromHistory=false){if(!modal.open)return;const wasCheckin=dialogKind==='interaction'&&modal.hasAttribute('data-new-checkin');modal.removeAttribute?.('data-new-checkin');dialogEpoch++;cleanup();cleanup=()=>{};stopPhoto();modal.close();modal.innerHTML='';dialogKind='';importCandidate=null;deleteCandidate=null;document.body.classList.remove('modal-open');if(syncHomeCompanion())renderHomeGreeting();if(!fromHistory&&history.state?.growthDialog){suppressPop=true;history.back();}focusControl(wasCheckin&&view==='today'?(app.querySelector('[data-today] [data-action="check-in"]')||app.querySelector('[data-focus-key="new-task"]')||pageFocusTarget(opener)):pageFocusTarget(opener));opener=null;}
+function closeModal(fromHistory=false){if(!modal.open)return;const wasCheckin=dialogKind==='interaction'&&modal.hasAttribute('data-new-checkin');modal.removeAttribute?.('data-new-checkin');dialogEpoch++;cleanup();cleanup=()=>{};stopPhoto();lastGeneratedCode='';lastGeneratedSummary='';modal.close();modal.innerHTML='';dialogKind='';importCandidate=null;importCompanionRaw=null;deleteCandidate=null;document.body.classList.remove('modal-open');if(syncHomeCompanion())renderHomeGreeting();if(!fromHistory&&history.state?.growthDialog){suppressPop=true;history.back();}focusControl(wasCheckin&&view==='today'?(app.querySelector('[data-today] [data-action="check-in"]')||app.querySelector('[data-focus-key="new-task"]')||pageFocusTarget(opener)):pageFocusTarget(opener));opener=null;}
 function newTask(){openModal('添加小事',`<form id="task-form"><label>想做的事<input name="title" maxlength="60" placeholder="比如，读书 10 分钟" required autofocus></label><label>备注 <span>可选</span><input name="note" maxlength="300" placeholder="一句小提醒"></label><label>日期<input type="date" name="startDate" value="${activeDate()}" required></label><fieldset class="repeat-options"><legend>重复</legend>${[['once','仅这一天'],['daily','每天'],['weekdays','周一至周五']].map(([value,label],i)=>`<label><input type="radio" name="schedule" value="${value}" ${i===0?'checked':''}><span>${label}</span></label>`).join('')}</fieldset><button class="button primary full-width" type="submit">放进清单</button></form>`,'task');}
 async function completeTask(id,date=activeDate()){if(view==='today'&&date!==localDate()){closeModal();render();toast('新的一天已经开始，请重新选择。');return;}const epoch=dialogEpoch,openedView=view,prevTotal=state.entries.length;try{triggerHaptic();const preferred=prefs.interaction==='auto'?null:prefs.interaction;const entry=await commit(next=>checkIn(next,id,date,'',new Date(),Math.random,preferred));const ms=newlyReachedMilestone(prevTotal,state.entries.length);if(epoch===dialogEpoch&&view===openedView){showInteraction(entry.id);if(ms)setTimeout(()=>toast(`${ms.icon} 达成里程碑「${ms.title}」，获得 +${ms.reward} 星光！`),600);}else toast(ms?`已保存 · 达成「${ms.title}」+${ms.reward} 星光！`:'这一步已保存。');}catch(e){toast(errorText(e));}}
 function entryDetails(id){const entry=state.entries.find(e=>e.id===id);if(!entry){toast('这条记录已在其他页面更改。');return;}const task=state.tasks.find(t=>t.id===entry.taskId);openModal('这一步',`<div class="entry-detail"><span class="eyebrow">${labelDate(entry.date,true)}</span><h3>${esc(entry.title)}</h3>${entry.note?`<p class="entry-note">${esc(entry.note)}</p>`:''}${entry.taskDeleted?'<p class="field-help">事项已删除，足迹仍保留。</p>':''}<div class="entry-actions">${button('重温 3D 奇迹','replay','primary',`data-id="${esc(id)}"`)}${button('撤销这一次打卡','confirm-undo','text danger',`data-id="${esc(id)}"`)}${task&&!task.deletedAt?button('删除这个事项','confirm-delete-task','text danger',`data-id="${esc(task.id)}" data-return="entry" data-entry-id="${esc(id)}"`):''}</div></div>`,'entry');}
@@ -391,28 +492,30 @@ function showSpecialCelebration(){
 }
 
 function openCapsules(activeId=''){
- const all=[...companionBox.customCapsules.map(c=>({...c,custom:true})),...DEFAULT_CAPSULES];
+ const custom=companionBox.customCapsules.map(c=>({...c,custom:true}));
+ const all=[...custom,...DEFAULT_CAPSULES];
  const chosen=all.find(c=>c.id===activeId)||null;
  if(chosen&&chosen.custom&&!companionBox.openedCapsules.includes(chosen.id)){
   saveCompanion({...companionBox,openedCapsules:[...companionBox.openedCapsules,chosen.id]});
+  render();
  }
  const who=esc(state.settings.companion||'星伴');
  const toName=esc(state.settings.recipient||'最爱的你');
+ const renderItem=c=>{
+  const unread=c.custom&&!companionBox.openedCapsules.includes(c.id);
+  return `<button type="button" class="sg-capsule-item ${chosen?.id===c.id?'is-open':''} ${c.custom?'is-custom':''}" data-action="read-capsule" data-id="${esc(c.id)}">
+   <span class="sg-cap-emo">${c.icon}</span>
+   <span><strong>${esc(c.title)}</strong>${c.custom?`<small>${unread?'✦ 未读来信':'✦ 专属来信'}</small>`:''}</span>
+  </button>`;
+ };
  openModal('情绪锦囊',`<div class="sg-capsules">
   ${chosen?`<article class="sg-letter-card">
    <div class="sg-letter-head"><span>${chosen.icon} ${esc(chosen.title)}</span><small>致 ${toName}</small></div>
    <p class="sg-letter-body">${esc(chosen.body)}</p>
    <div class="sg-letter-sign">— 永远陪着你的 ${who}</div>
   </article>`:`<p class="sg-pref-sub">不需要打卡，想看的时候随时拆开一封。</p>`}
-  <div class="sg-capsule-grid">
-   ${all.map(c=>{
-    const unread=c.custom&&!companionBox.openedCapsules.includes(c.id);
-    return `<button type="button" class="sg-capsule-item ${chosen?.id===c.id?'is-open':''}" data-action="read-capsule" data-id="${esc(c.id)}">
-     <span class="sg-cap-emo">${c.icon}</span>
-     <span><strong>${esc(c.title)}</strong>${c.custom?`<small>${unread?'✦ 新来信':'专属来信'}</small>`:''}</span>
-    </button>`;
-   }).join('')}
-  </div>
+  ${custom.length?`<div class="sg-cap-section"><h4>✦ 收到的专属来信（${custom.length} 封）</h4><div class="sg-capsule-grid">${custom.map(renderItem).join('')}</div></div>`:''}
+  <div class="sg-cap-section">${custom.length?'<h4>日常情绪锦囊</h4>':''}<div class="sg-capsule-grid">${DEFAULT_CAPSULES.map(renderItem).join('')}</div></div>
  </div>`,'capsules');
 }
 
@@ -533,21 +636,30 @@ function starlightPostMarkup(){
   ${postTab==='receive'?`<form id="gift-receive-form" class="sg-post-pane">
    <label>粘贴微信收到的星光密令<textarea name="giftCode" rows="4" placeholder="支持直接粘贴整条微信消息（含 SG1:... 密令）" required></textarea></label>
    <button type="submit" class="button primary full-width">拆开星光来信</button>
-  </form>`:`<form id="gift-compose-form" class="sg-post-pane">
+  </form>`:lastGeneratedCode?`<div class="sg-post-pane sg-post-done">
+   <div class="sg-letter-card">
+    <div class="sg-letter-head"><span>✨ 新密令已生成</span><small>去微信粘贴发送给她</small></div>
+    ${lastGeneratedSummary?`<p class="sg-pref-sub">${esc(lastGeneratedSummary)}</p>`:''}
+    <textarea class="sg-code-output" readonly rows="4" aria-label="已生成的星光密令">${esc(lastGeneratedCode)}</textarea>
+   </div>
+   <div class="modal-actions">
+    ${button('重新复制密令','copy-post-code','primary')}
+    ${button('再写一封新密令','reset-post-compose','secondary')}
+   </div>
+  </div>`:`<form id="gift-compose-form" class="sg-post-pane">
    <div class="sg-pref-pills" aria-label="信封图标">${['💌','🌹','🎁','🧸','🍰','🌙'].map(ic=>`<button type="button" class="sg-pref-pill" data-action="pick-post-icon" data-icon="${ic}" aria-pressed="${postIcon===ic}">${ic}</button>`).join('')}</div>
-   <label>新锦囊标题 <span>可选</span><input name="capsuleTitle" maxlength="40" placeholder="比如：周五下班拆开 / 想我的时候看"></label>
-   <label>想对她说的悄悄话 <span>可选</span><textarea name="capsuleBody" rows="3" maxlength="500" placeholder="写一段装进锦囊的话…"></textarea></label>
+   <label>新锦囊标题<input name="capsuleTitle" maxlength="40" placeholder="比如：周五下班拆开 / 想我的时候看"></label>
+   <label>想对她说的悄悄话<textarea name="capsuleBody" rows="3" maxlength="500" placeholder="写一段装进锦囊的话…"></textarea></label>
    <label>新增日常戳一戳台词 <span>可选，每行一句</span><textarea name="whispers" rows="2" maxlength="400" placeholder="比如：今天漂亮老婆有没有按时吃饭呀？"></textarea></label>
    <div>
     <span class="sg-pref-sub">附赠星光积分红包（可用于兑换心愿卡）</span>
     <div class="sg-pref-pills">${[[0,'不附赠'],[50,'+50 ✦'],[100,'+100 ✦（1张卡）'],[200,'+200 ✦']].map(([val,lb])=>`<button type="button" class="sg-pref-pill" data-action="pick-post-bonus" data-bonus="${val}" aria-pressed="${postBonus===val}">${lb}</button>`).join('')}</div>
    </div>
    <button type="submit" class="button primary full-width">生成并复制微信密令</button>
-   ${lastGeneratedCode?`<label>已生成，可直接复制发微信<textarea readonly rows="3" onclick="this.select()">${esc(lastGeneratedCode)}</textarea></label>`:''}
   </form>`}
  </div>`;
 }
-function openStarlightPost(tab='receive'){postTab=tab;openModal('星光信箱',starlightPostMarkup(),'starlight-post');}
+function openStarlightPost(tab='receive'){postTab=tab;lastGeneratedCode='';lastGeneratedSummary='';postBonus=0;postIcon='💌';openModal('星光信箱',starlightPostMarkup(),'starlight-post');}
 
 function preferencesMarkup(){
  const interactionPills=[['auto','随机，不重复'],...SCENE_IDS.map(id=>[id,SCENES[id].title])];
@@ -720,11 +832,12 @@ const actions={
  personalize,preferences:openPreferences,
  'pick-mood':el=>{
   const m=MOOD_OPTIONS.find(x=>x.id===el.dataset.mood);if(!m)return;
-  triggerHaptic();playGentleChime(3);
+  triggerHaptic();
   const today=localDate(),same=companionBox.moodDate===today&&companionBox.moodId===m.id;
   saveCompanion({...companionBox,moodDate:same?'':today,moodId:same?'':m.id});
   render();
-  if(!same)typeBubble(m.reply);
+  if(!same){typeBubble(m.reply);playMoodVFX(m.id);}
+  else playGentleChime(2);
  },
  'open-capsules':()=>openCapsules(),
  'read-capsule':el=>{triggerHaptic();playGentleChime(4);openCapsules(el.dataset.id);},
@@ -735,7 +848,9 @@ const actions={
  'save-voucher-png':el=>saveVoucherPNG(el.dataset.id),
  'toggle-voucher':el=>{try{const {state:next,voucher}=toggleWishFulfilled(companionBox,el.dataset.id);saveCompanion(next);playGentleChime(5);openWishVoucher(voucher.id);render();}catch(e){modalError(e);}},
  'starlight-post':()=>openStarlightPost('receive'),
- 'post-tab':el=>{postTab=el.dataset.tab==='compose'?'compose':'receive';modal.querySelector('.modal-body').innerHTML=starlightPostMarkup();},
+ 'post-tab':el=>{postTab=el.dataset.tab==='compose'?'compose':'receive';lastGeneratedCode='';lastGeneratedSummary='';postBonus=0;postIcon='💌';modal.querySelector('.modal-body').innerHTML=starlightPostMarkup();},
+ 'reset-post-compose':()=>{lastGeneratedCode='';lastGeneratedSummary='';postBonus=0;postIcon='💌';modal.querySelector('.modal-body').innerHTML=starlightPostMarkup();},
+ 'copy-post-code':async()=>{if(!lastGeneratedCode)return;try{await navigator.clipboard?.writeText(lastGeneratedCode);toast('已复制微信密令！');}catch{const ta=modal.querySelector('.sg-code-output');ta?.focus();ta?.select();toast('请长按或全选复制上方密令。');}},
  'pick-post-icon':el=>{postIcon=el.dataset.icon||'💌';modal.querySelectorAll('[data-action="pick-post-icon"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.icon===postIcon)));},
  'pick-post-bonus':el=>{postBonus=Number(el.dataset.bonus)||0;modal.querySelectorAll('[data-action="pick-post-bonus"]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.bonus)===postBonus)));},
  'pref-interaction':el=>{const v=el.dataset.value;if(v==='auto'||SCENE_IDS.includes(v)){triggerHaptic();savePrefs({interaction:v});syncPreferencesUI();}},
@@ -767,20 +882,25 @@ document.addEventListener('submit',async event=>{
    if(epoch===dialogEpoch)openWishVoucher(voucher.id);
    toast('✨ 已生成专属星光心愿卡，快截图发给那个人吧！');
   }else if(form.id==='gift-receive-form'){
-   const {state:nextComp,gift,addedBonus,alreadyClaimed}=applyStarlightGift(companionBox,data.get('giftCode'),new Date().toISOString());
+   const {state:nextComp,gift,addedBonus,alreadyClaimed,isNewCapsule}=applyStarlightGift(companionBox,data.get('giftCode'),new Date().toISOString());
    saveCompanion(nextComp);triggerHaptic();playGentleChime(5);render();
    const parts=[];
-   if(gift.capsule)parts.push(`收到锦囊「${gift.capsule.title}」`);
-   if(gift.whispers.length)parts.push(`装入 ${gift.whispers.length} 句专属悄悄话`);
+   if(gift.capsule)parts.push(isNewCapsule?`新增锦囊「${gift.capsule.title}」`:`打开锦囊「${gift.capsule.title}」`);
+   if(gift.whispers.length)parts.push(`装入 ${gift.whispers.length} 句悄悄话`);
    if(addedBonus>0)parts.push(`获得 +${addedBonus} 星光`);
    else if(gift.bonusLumens>0&&alreadyClaimed)parts.push('红包已领过');
-   if(gift.capsule){openCapsules(gift.capsule.id);toast(`💌 ${parts.join(' · ')}`);}
-   else {if(epoch===dialogEpoch)closeModal();toast(`✨ ${parts.join(' · ')||'已收下星光来信'}`);}
+   openCapsules(gift.capsule.id);
+   toast(`💌 ${parts.join(' · ')}`);
   }else if(form.id==='gift-compose-form'){
-   const code=encodeStarlightGift({capsuleTitle:data.get('capsuleTitle'),capsuleBody:data.get('capsuleBody'),capsuleIcon:postIcon,whispers:data.get('whispers'),bonusLumens:postBonus});
+   const title=(data.get('capsuleTitle')||'').trim(),body=(data.get('capsuleBody')||'').trim(),whispers=(data.get('whispers')||'').trim();
+   const code=encodeStarlightGift({capsuleTitle:title,capsuleBody:body,capsuleIcon:postIcon,whispers,bonusLumens:postBonus});
    const msg=`给你寄了一封星光来信 ✨ 复制整条消息打开星愿花园「星伴 → 星光信箱」拆开吧：\n${code}`;
-   lastGeneratedCode=msg;
-   try{await navigator.clipboard?.writeText(msg);toast('已复制星光密令，直接去微信粘贴发送吧！');}catch{toast('已生成星光密令，请长按复制下方内容。');}
+   const sum=[];
+   sum.push(`${postIcon} 锦囊「${title||(postBonus&&!body?'星光红包来信':'专属来信')}」`);
+   if(whispers)sum.push(`${whispers.split('\n').filter(x=>x.trim()).length} 句悄悄话`);
+   if(postBonus)sum.push(`+${postBonus} ✦ 星光`);
+   lastGeneratedCode=msg;lastGeneratedSummary=sum.join(' · ');
+   try{await navigator.clipboard?.writeText(msg);toast('已复制星光密令，直接去微信粘贴发送吧！');}catch{toast('已生成星光密令，请点击下方复制。');}
    modal.querySelector('.modal-body').innerHTML=starlightPostMarkup();
   }else{
    const birthday=data.get('birthday').trim();

@@ -220,11 +220,13 @@ export function encodeStarlightGift({capsuleTitle='',capsuleBody='',capsuleIcon=
  const cleanWhispers=(Array.isArray(whispers)?whispers:String(whispers||'').split('\n')).map(x=>safeStr(x,120)).filter(Boolean).slice(0,20);
  const bonus=Number.isSafeInteger(bonusLumens)&&bonusLumens>0?Math.min(1000,bonusLumens):0;
  const anniv=isShortDate(anniversary)?anniversary:'';
- if(!cleanBody&&!cleanWhispers.length&&!bonus&&!anniv)throw Error('请至少填写一段悄悄话、日常台词或附赠星光。');
+ if(!cleanTitle&&!cleanBody&&!cleanWhispers.length&&!bonus&&!anniv)throw Error('请至少填写一段悄悄话、锦囊标题、日常台词或附赠星光。');
+ const autoBody=cleanBody||(cleanWhispers.length?cleanWhispers.join('\n'):bonus?`送你 +${bonus} 星光积分，去星光心愿屋许一个想实现的愿望吧～`:cleanTitle);
+ const autoTitle=cleanTitle||(bonus&&!cleanBody?'星光红包来信':'专属来信');
  const payload={
   v:1,
   id:safeStr(id,40)||Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-  ...(cleanBody?{c:{t:cleanTitle||'专属来信',b:cleanBody,i:safeStr(capsuleIcon,8)||'💌'}}:{}),
+  ...(autoBody?{c:{t:autoTitle,b:autoBody,i:safeStr(capsuleIcon,8)||'💌'}}:{}),
   ...(cleanWhispers.length?{w:cleanWhispers}:{}),
   ...(bonus?{l:bonus}:{}),
   ...(anniv?{a:anniv}:{})
@@ -260,15 +262,22 @@ export function applyStarlightGift(companionState,rawText,now=new Date().toISOSt
   next.claimedGiftIds.push(gift.id);
   if(gift.bonusLumens>0){next.bonusLumens+=gift.bonusLumens;addedBonus=gift.bonusLumens;}
  }
- if(gift.capsule&&!next.customCapsules.some(c=>c.id===gift.capsule.id)){
-  next.customCapsules.unshift({...gift.capsule,createdAt:now});
+ const capsuleToSave=gift.capsule||{
+  id:'gift-'+gift.id,
+  icon:gift.bonusLumens?'🎁':'💌',
+  title:gift.bonusLumens?`星光红包 +${gift.bonusLumens}✦`:'专属星光来信',
+  body:gift.whispers.length?gift.whispers.join('\n'):(gift.bonusLumens?`送你 +${gift.bonusLumens} 星光积分，去心愿屋许个愿吧～`:'收到了一份来自星伴的心意。')
+ };
+ const isNewCapsule=!next.customCapsules.some(c=>c.id===capsuleToSave.id);
+ if(isNewCapsule){
+  next.customCapsules.unshift({...capsuleToSave,createdAt:now});
  }
  for(const w of gift.whispers){
   if(!next.customWhispers.includes(w))next.customWhispers.unshift(w);
  }
  next.customWhispers=next.customWhispers.slice(0,60);
  if(gift.anniversary)next.anniversary=gift.anniversary;
- return {state:next,gift,addedBonus,alreadyClaimed};
+ return {state:next,gift:{...gift,capsule:capsuleToSave},addedBonus,alreadyClaimed,isNewCapsule};
 }
 
 export function specialDayInfo({birthday='',anniversary=''}={},today=''){
