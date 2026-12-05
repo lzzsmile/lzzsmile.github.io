@@ -78,6 +78,24 @@ export function updateEntryNote(s,entryId,note='',now=new Date().toISOString()){
 }
 export function undoEntry(s,entryId,now=new Date().toISOString()){const index=s.entries.findIndex(e=>e.id===entryId);if(index<0)fail('这一步已经撤销或不存在。');if(!iso(now))fail();const [entry]=s.entries.splice(index,1);touch(s,now);return entry;}
 export function archiveTask(s,taskId,archived=true,now=new Date().toISOString()){const t=s.tasks.find(t=>t.id===taskId);if(!t||t.deletedAt||typeof archived!=='boolean')fail('这件事已删除或不存在。');if(!iso(now))fail();t.archived=archived;touch(s,now);return t;}
+export function updateTask(s,taskId,input,now=new Date().toISOString()){
+ const t=s.tasks.find(x=>x.id===taskId);if(!t||t.deletedAt)fail('这件事已删除或不存在。');
+ if(!object(input)||Object.hasOwn(input,'note')&&!str(input.note,300))fail('请检查事项内容。');
+ const schedule=input.schedule??t.schedule;
+ const startDate=input.startDate??t.startDate;
+ const nextTask={
+  ...t,
+  title:typeof input.title==='string'?input.title.trim():t.title,
+  note:typeof input.note==='string'?input.note.trim():t.note,
+  schedule,
+  startDate,
+  date:schedule==='once'?(input.date??startDate):null
+ };
+ if(!validTask(nextTask))fail('请检查名称、日期与重复方式（名称 1–60 字，备注不超过 300 字）。');
+ const conflict=s.entries.find(e=>e.taskId===taskId&&!isScheduled(nextTask,e.date));
+ if(conflict)fail(`已有 ${conflict.date} 的打卡足迹，修改后的日期或重复方式需包含这一天。`);
+ Object.assign(t,nextTask);touch(s,now);return t;
+}
 // Delete only the task definition. Completed steps already contain their own
 // title/date/note/interaction snapshots and remain valid without a live task.
 export function deleteTask(s,taskId,now=new Date().toISOString()){

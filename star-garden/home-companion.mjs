@@ -260,6 +260,22 @@ export function toggleWishFulfilled(companionState,wishId){
  return {state:next,voucher:target};
 }
 
+export function deleteCustomCapsule(companionState,capsuleId){
+ const next=validateCompanionState(companionState);
+ const before=next.customCapsules.length;
+ next.customCapsules=next.customCapsules.filter(c=>c.id!==capsuleId);
+ if(next.customCapsules.length===before)throw Error('找不到这封专属来信。');
+ next.openedCapsules=next.openedCapsules.filter(id=>id!==capsuleId);
+ return next;
+}
+
+export function deleteCustomWhisper(companionState,index){
+ const next=validateCompanionState(companionState);
+ if(!Number.isInteger(index)||index<0||index>=next.customWhispers.length)throw Error('找不到这句悄悄话。');
+ next.customWhispers.splice(index,1);
+ return next;
+}
+
 function toBase64Url(str){
  const bytes=new TextEncoder().encode(str);
  let bin='';for(const b of bytes)bin+=String.fromCharCode(b);
@@ -398,4 +414,53 @@ export function gardenFloraSVG(totalSteps=0){
   out+=`<line class="sg-meteor" x1="310" y1="18" x2="255" y2="42" stroke="#fff6d1" stroke-width="1.5" stroke-linecap="round" opacity=".75"/>`;
  }
  return out;
+}
+
+export function dataUrlToBlob(dataUrl){
+ if(typeof dataUrl!=='string'||!dataUrl.startsWith('data:'))throw Error('Invalid data URL');
+ const comma=dataUrl.indexOf(',');
+ if(comma<0)throw Error('Invalid data URL');
+ const meta=dataUrl.slice(5,comma);
+ const mime=meta.split(';')[0]||'application/octet-stream';
+ const raw=dataUrl.slice(comma+1);
+ const bin=meta.includes(';base64')?atob(raw):decodeURIComponent(raw);
+ const bytes=new Uint8Array(bin.length);
+ for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+ return new Blob([bytes],{type:mime});
+}
+
+export async function shareOrDownloadFile({
+ blob,
+ filename,
+ mimeType='',
+ alternateFilename='',
+ alternateMimeType='',
+ nav=globalThis.navigator,
+ FileCtor=globalThis.File,
+ fallbackDownload
+}={}){
+ if(!blob||!filename)throw Error('Missing file payload');
+ const primaryType=mimeType||blob.type||'application/octet-stream';
+ const candidates=[{filename,type:primaryType}];
+ if(alternateFilename&&alternateMimeType&&alternateMimeType!==primaryType){
+  candidates.push({filename:alternateFilename,type:alternateMimeType});
+ }
+ if(typeof FileCtor==='function'&&typeof nav?.share==='function'&&typeof nav?.canShare==='function'){
+  for(const cand of candidates){
+   let file;
+   try{file=new FileCtor([blob],cand.filename,{type:cand.type});}catch{continue;}
+   const payload={files:[file]};
+   let supported=false;
+   try{supported=Boolean(nav.canShare(payload));}catch{supported=false;}
+   if(!supported)continue;
+   try{
+    await nav.share(payload);
+    return {method:'share',filename:cand.filename,mimeType:cand.type};
+   }catch(err){
+    if(err?.name==='AbortError')return {method:'cancelled',filename:cand.filename,mimeType:cand.type};
+   }
+  }
+ }
+ if(typeof fallbackDownload==='function')fallbackDownload(blob,filename);
+ return {method:'download',filename,mimeType:primaryType};
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,drawFromShuffleBag,emptyCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from '../star-garden/home-companion.mjs';
+import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,drawFromShuffleBag,emptyCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,deleteCustomCapsule,deleteCustomWhisper,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG,dataUrlToBlob,shareOrDownloadFile} from '../star-garden/home-companion.mjs';
 const home={view:'today',configured:true,now:0};
 test('twelve distinct, immutable greetings only contain display text',()=>{assert.equal(HOME_ENCOURAGEMENTS.length,12);assert.equal(new Set(HOME_ENCOURAGEMENTS.map(x=>x.id)).size,12);for(const x of HOME_ENCOURAGEMENTS){assert.ok(x.text.length>=12&&x.text.length<30);assert.equal(Object.hasOwn(x,'reply'),false);assert.ok(Object.isFrozen(x));}assert.ok(Object.isFrozen(HOME_ENCOURAGEMENTS));});
 test('random choice reaches every greeting and avoids the immediately previous one',()=>{for(let i=0;i<12;i++)assert.equal(pickHomeEncouragement(null,()=>i/12).id,HOME_ENCOURAGEMENTS[i].id);for(const last of HOME_ENCOURAGEMENTS)for(const r of [0,.5,.999999,1,-1,NaN])assert.notEqual(pickHomeEncouragement(last.id,()=>r).id,last.id);});
@@ -90,6 +90,10 @@ test('starlight gift code encodes UTF-8 WeChat messages and claims bonus idempot
  assert.equal(third.isNewCapsule,true);
  assert.equal(third.state.customCapsules.length,2);
  assert.match(third.state.customCapsules[0].title,/红包/);
+ const afterDelCap=deleteCustomCapsule(third.state,third.state.customCapsules[0].id);
+ assert.equal(afterDelCap.customCapsules.length,1);
+ const afterDelWhisper=deleteCustomWhisper(afterDelCap,0);
+ assert.equal(afterDelWhisper.customWhispers.length,1);
 });
 
 test('special day detection and living garden flora stages work cleanly',()=>{
@@ -123,4 +127,70 @@ test('shuffle bag visits all 10 items once per round with no cross-round repeat'
  assert.equal(bag.length,0);
  const nextRoundFirst=drawFromShuffleBag(bag,WISH_THEME_IDS,last);
  assert.notEqual(nextRoundFirst.picked,last);
+});
+
+test('dataUrlToBlob and shareOrDownloadFile support iOS Web Share with safe fallbacks',async()=>{
+ const pngBlob=dataUrlToBlob('data:image/png;base64,iVBORw0KGgo=');
+ assert.equal(pngBlob.type,'image/png');
+ assert.equal(pngBlob.size,8);
+ const plainBlob=dataUrlToBlob('data:text/plain,hello%20star');
+ assert.equal(await plainBlob.text(),'hello star');
+
+ // 1. Native share succeeds for PNG without triggering download fallback
+ let downloaded=0,sharedFiles=[];
+ const navPng={
+  canShare:({files})=>files[0].type==='image/png',
+  share:async({files})=>{sharedFiles=files;}
+ };
+ const r1=await shareOrDownloadFile({blob:pngBlob,filename:'card.png',mimeType:'image/png',nav:navPng,fallbackDownload:()=>{downloaded++;}});
+ assert.equal(r1.method,'share');
+ assert.equal(sharedFiles[0].name,'card.png');
+ assert.equal(downloaded,0);
+
+ // 2. User dismissing share sheet (AbortError) is silent cancellation, no fallback download
+ const navAbort={
+  canShare:()=>true,
+  share:async()=>{const err=new Error('cancelled');err.name='AbortError';throw err;}
+ };
+ const r2=await shareOrDownloadFile({blob:pngBlob,filename:'card.png',mimeType:'image/png',nav:navAbort,fallbackDownload:()=>{downloaded++;}});
+ assert.equal(r2.method,'cancelled');
+ assert.equal(downloaded,0);
+
+ // 3. iOS Safari rejecting application/json falls over to text/plain .json.txt candidate
+ const jsonBlob=new Blob(['{"ok":true}'],{type:'application/json'});
+ let sharedBackup=null;
+ const navIosBackup={
+  canShare:({files})=>files[0].type==='text/plain',
+  share:async({files})=>{sharedBackup=files[0];}
+ };
+ const r3=await shareOrDownloadFile({
+  blob:jsonBlob,
+  filename:'backup.json',
+  mimeType:'application/json',
+  alternateFilename:'backup.json.txt',
+  alternateMimeType:'text/plain',
+  nav:navIosBackup,
+  fallbackDownload:()=>{downloaded++;}
+ });
+ assert.equal(r3.method,'share');
+ assert.equal(r3.filename,'backup.json.txt');
+ assert.equal(sharedBackup.type,'text/plain');
+ assert.equal(downloaded,0);
+
+ // 4. Non-AbortError share error falls back cleanly to direct download with original filename
+ let dlName='';
+ const navErr={
+  canShare:()=>true,
+  share:async()=>{throw new Error('NotAllowedError');}
+ };
+ const r4=await shareOrDownloadFile({blob:jsonBlob,filename:'backup.json',mimeType:'application/json',nav:navErr,fallbackDownload:(_b,n)=>{downloaded++;dlName=n;}});
+ assert.equal(r4.method,'download');
+ assert.equal(dlName,'backup.json');
+ assert.equal(downloaded,1);
+
+ // 5. Desktop / unsupported browser directly uses download fallback
+ const r5=await shareOrDownloadFile({blob:pngBlob,filename:'card.png',mimeType:'image/png',nav:{},fallbackDownload:(_b,n)=>{downloaded++;dlName=n;}});
+ assert.equal(r5.method,'download');
+ assert.equal(dlName,'card.png');
+ assert.equal(downloaded,2);
 });

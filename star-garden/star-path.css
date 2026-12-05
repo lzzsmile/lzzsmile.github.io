@@ -479,7 +479,20 @@ dialog:not(.celebration-dialog) .modal-error{color:var(--danger-ink)}
 .sg-letter-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:15px;color:var(--accent)}
 .sg-letter-head small{font-weight:500;font-size:12px;color:var(--muted)}
 .sg-letter-body{margin:12px 0;font-size:14.5px;line-height:1.7;color:var(--ink);white-space:pre-wrap}
+.sg-letter-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sg-letter-del{border:0;background:none;padding:4px 0;font-size:12px;color:var(--danger-ink);cursor:pointer;opacity:.85}
+.sg-letter-del:hover{opacity:1;text-decoration:underline}
 .sg-letter-sign{text-align:right;font-size:12.5px;color:var(--muted)}
+.sg-entry-note-form{display:grid;gap:8px;margin:10px 0 14px;padding:12px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--card-b)}
+.sg-whisper-box{margin-top:6px;padding-top:12px;border-top:1px solid var(--card-b);display:grid;gap:8px}
+.sg-whisper-box h4{margin:0;font-size:12.5px;color:var(--muted);font-weight:600}
+.sg-whisper-list{display:grid;gap:6px;max-height:180px;overflow-y:auto}
+.sg-whisper-row{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--card-b);
+ font-size:13px;color:var(--ink);
+}
+.sg-whisper-row span{min-width:0;overflow-wrap:anywhere}
 .sg-capsule-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .sg-capsule-item{
  display:flex;align-items:center;gap:9px;text-align:left;padding:12px;border-radius:16px;

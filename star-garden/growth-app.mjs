@@ -1,4 +1,4 @@
-import {STORAGE_KEY,emptyState,localDate,addTask,tasksForDate,checkIn,chooseInteraction,undoEntry,archiveTask,deleteTask,history as entriesHistory,stats,validateState,parseBackup,migrateV1,finishInteraction,updateEntryNote,INTERACTIONS,hasConfiguredCompanion,monthDates,weekDates,shiftDate,shiftMonth,isDate} from './growth-model.mjs';
+import {STORAGE_KEY,emptyState,localDate,addTask,updateTask,tasksForDate,checkIn,chooseInteraction,undoEntry,archiveTask,deleteTask,history as entriesHistory,stats,validateState,parseBackup,migrateV1,finishInteraction,updateEntryNote,INTERACTIONS,hasConfiguredCompanion,monthDates,weekDates,shiftDate,shiftMonth,isDate} from './growth-model.mjs';
 import {STORAGE_KEY as LEGACY_KEY,BACKUP_KEY as LEGACY_BACKUP,MAX_BACKUP_BYTES,validateState as validateLegacy,DEFAULT_AVATAR} from './model.mjs';
 import {icon,companion,lanternSVG} from './art.mjs';
 import {openCompanionPhoto,mountPhotoCrop} from './companion-photo.mjs';
@@ -6,7 +6,7 @@ import {sceneMarkup,mountInteraction} from './three-interactions.mjs';
 import {SCENES,SCENE_IDS,isNewCelebration} from './celebrations/catalog.mjs';
 import {celebrationMarkup,mountCelebration} from './celebrations/interaction.mjs';
 import {APP_VERSION,createUpdater} from './update.mjs';
-import {createHomeCompanionSession,gardenTitle,COMPANION_KEY,COMPANION_BACKUP_KEY,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,cryptoRandom,drawFromShuffleBag,DEFAULT_CAPSULES,DEFAULT_WHISPERS,MOOD_OPTIONS,emptyCompanionState,validateCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from './home-companion.mjs';
+import {createHomeCompanionSession,gardenTitle,COMPANION_KEY,COMPANION_BACKUP_KEY,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,cryptoRandom,drawFromShuffleBag,DEFAULT_CAPSULES,DEFAULT_WHISPERS,MOOD_OPTIONS,emptyCompanionState,validateCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,deleteCustomCapsule,deleteCustomWhisper,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG,dataUrlToBlob,shareOrDownloadFile} from './home-companion.mjs';
 import {remainingToday} from './star-path.mjs';
 
 const CALENDAR_MIN='0001-01-01';
@@ -483,7 +483,25 @@ function openModal(title,body,kind='',wide=false){dialogEpoch++;const wasOpen=mo
 function closeModal(fromHistory=false){if(!modal.open)return;if(!fromHistory&&returnToPrefs&&dialogKind!=='preferences'){returnToPrefs=false;openPreferences();return;}returnToPrefs=false;const wasCheckin=dialogKind==='interaction'&&modal.hasAttribute('data-new-checkin');modal.removeAttribute?.('data-new-checkin');dialogEpoch++;cleanup();cleanup=()=>{};stopPhoto();lastGeneratedCode='';lastGeneratedSummary='';modal.close();modal.innerHTML='';dialogKind='';importCandidate=null;importCompanionRaw=null;deleteCandidate=null;document.body.classList.remove('modal-open');if(syncHomeCompanion())renderHomeGreeting();if(!fromHistory&&history.state?.growthDialog){suppressPop=true;history.back();}focusControl(wasCheckin&&view==='today'?(app.querySelector('[data-today] [data-action="check-in"]')||app.querySelector('[data-focus-key="new-task"]')||pageFocusTarget(opener)):pageFocusTarget(opener));opener=null;}
 function newTask(){openModal('添加小事',`<form id="task-form"><label>想做的事<input name="title" maxlength="60" placeholder="比如，读书 10 分钟" required autofocus></label><label>备注 <span>可选</span><input name="note" maxlength="300" placeholder="一句小提醒"></label><label>日期<input type="date" name="startDate" value="${activeDate()}" required></label><fieldset class="repeat-options"><legend>重复</legend>${[['once','仅这一天'],['daily','每天'],['weekdays','周一至周五']].map(([value,label],i)=>`<label><input type="radio" name="schedule" value="${value}" ${i===0?'checked':''}><span>${label}</span></label>`).join('')}</fieldset><button class="button primary full-width" type="submit">放进清单</button></form>`,'task');}
 async function completeTask(id,date=activeDate()){if(view==='today'&&date!==localDate()){closeModal();render();toast('新的一天已经开始，请重新选择。');return;}const epoch=dialogEpoch,openedView=view,prevTotal=state.entries.length;try{triggerHaptic();let preferred=prefs.interaction==='auto'?null:prefs.interaction,nextSceneBag=null;if(!preferred){const draw=drawFromShuffleBag(prefs.sceneBag,SCENE_IDS,state.lastInteraction,cryptoRandom);preferred=draw.picked;nextSceneBag=draw.bag;}const entry=await commit(next=>checkIn(next,id,date,'',new Date(),cryptoRandom,preferred));if(nextSceneBag!==null)savePrefs({sceneBag:nextSceneBag});const ms=newlyReachedMilestone(prevTotal,state.entries.length);if(epoch===dialogEpoch&&view===openedView){showInteraction(entry.id);if(ms)setTimeout(()=>toast(`${ms.icon} 达成里程碑「${ms.title}」，获得 +${ms.reward} 星光！`),600);}else toast(ms?`已保存 · 达成「${ms.title}」+${ms.reward} 星光！`:'这一步已保存。');}catch(e){toast(errorText(e));}}
-function entryDetails(id){const entry=state.entries.find(e=>e.id===id);if(!entry){toast('这条记录已在其他页面更改。');return;}const task=state.tasks.find(t=>t.id===entry.taskId);openModal('这一步',`<div class="entry-detail"><span class="eyebrow">${labelDate(entry.date,true)}</span><h3>${esc(entry.title)}</h3>${entry.note?`<p class="entry-note">${esc(entry.note)}</p>`:''}${entry.taskDeleted?'<p class="field-help">事项已删除，足迹仍保留。</p>':''}<div class="entry-actions">${button('重温 3D 奇迹','replay','primary',`data-id="${esc(id)}"`)}${button('撤销这一次打卡','confirm-undo','text danger',`data-id="${esc(id)}"`)}${task&&!task.deletedAt?button('删除这个事项','confirm-delete-task','text danger',`data-id="${esc(task.id)}" data-return="entry" data-entry-id="${esc(id)}"`):''}</div></div>`,'entry');}
+function entryDetails(id){
+ const entry=state.entries.find(e=>e.id===id);if(!entry){toast('这条记录已在其他页面更改。');return;}
+ const task=state.tasks.find(t=>t.id===entry.taskId);
+ openModal('这一步',`<div class="entry-detail">
+  <span class="eyebrow">${labelDate(entry.date,true)}</span>
+  <h3>${esc(entry.title)}</h3>
+  ${entry.taskDeleted?'<p class="field-help">事项已删除，足迹仍保留。</p>':''}
+  <form id="entry-note-form" class="sg-entry-note-form" data-entry-id="${esc(id)}">
+   <div class="cele-stickers" aria-label="心情贴纸">${['😊','🌸','🥳','🍵','💛'].map(s=>`<button type="button" class="cele-sticker" data-action="entry-sticker" data-sticker="${s}" aria-label="贴纸 ${s}">${s}</button>`).join('')}</div>
+   <textarea name="entryNote" rows="2" maxlength="300" placeholder="补记一句当天的心情或小事…">${esc(entry.note||'')}</textarea>
+   <button type="submit" class="button secondary full-width">保存心情小记</button>
+  </form>
+  <div class="entry-actions">
+   ${button('重温 3D 奇迹','replay','primary',`data-id="${esc(id)}"`)}
+   ${button('撤销这一次打卡','confirm-undo','text danger',`data-id="${esc(id)}"`)}
+   ${task&&!task.deletedAt?button('删除这个事项','confirm-delete-task','text danger',`data-id="${esc(task.id)}" data-return="entry" data-entry-id="${esc(id)}"`):''}
+  </div>
+ </div>`,'entry');
+}
 function confirmUndo(id){const entry=state.entries.find(e=>e.id===id);if(!entry)return;const task=state.tasks.find(t=>t.id===entry.taskId);openModal('撤销这一步',`<p>将撤销 ${esc(labelDate(entry.date))} 的「${esc(entry.title)}」及对应的 1 步，其他事项和记录都不受影响。</p><p class="field-help">${entry.taskDeleted?'事项已删除，撤销只移除此次足迹。':task?.archived?'事项已归档，如需重做请先在清单管理恢复。':'事项仍保留在清单里。'}</p><div class="modal-actions">${button('保留','entry','secondary',`data-id="${esc(id)}"`)}${button('确认撤销','undo','danger',`data-id="${esc(id)}"`)}</div>`,'undo');}
 
 function showInteraction(id,replay=false){
@@ -534,7 +552,10 @@ function openCapsules(activeId=''){
   ${chosen?`<article class="sg-letter-card">
    <div class="sg-letter-head"><span>${chosen.icon} ${esc(chosen.title)}</span><small>致 ${toName}</small></div>
    <p class="sg-letter-body">${esc(chosen.body)}</p>
-   <div class="sg-letter-sign">— 永远陪着你的 ${who}</div>
+   <div class="sg-letter-foot">
+    ${chosen.custom?`<button type="button" class="sg-letter-del" data-action="delete-capsule" data-id="${esc(chosen.id)}">删除这封来信</button>`:'<span></span>'}
+    <span class="sg-letter-sign">— 永远陪着你的 ${who}</span>
+   </div>
   </article>`:`<p class="sg-pref-sub">不需要打卡，想看的时候随时拆开一封。</p>`}
   ${custom.length?`<div class="sg-cap-section"><h4>✦ 收到的专属来信（${custom.length} 封）</h4><div class="sg-capsule-grid">${custom.map(renderItem).join('')}</div></div>`:''}
   <div class="sg-cap-section">${custom.length?'<h4>日常情绪锦囊</h4>':''}<div class="sg-capsule-grid">${DEFAULT_CAPSULES.map(renderItem).join('')}</div></div>
@@ -716,7 +737,7 @@ function openWishVoucher(id){
  openModal('星光心愿凭证卡',`<div class="sg-voucher-wrap">
   ${voucherCardHTML(v,t)}
   <div class="sg-voucher-actions">
-   ${button('保存高清心愿卡图片','save-voucher-png','primary full-width',`data-id="${esc(v.id)}"`)}
+   ${button('保存 / 分享高清心愿卡','save-voucher-png','primary full-width',`data-id="${esc(v.id)}"`)}
    <div class="modal-actions">
     ${button('返回心愿屋','wish-house','secondary')}
     ${button(v.fulfilled?'设回待兑现':'标记已兑现 💛','toggle-voucher','secondary',`data-id="${esc(v.id)}"`)}
@@ -780,7 +801,7 @@ function drawFourPointStar(g,cx,cy,r,color){
  g.closePath();g.fill();g.restore();
 }
 
-function saveVoucherPNG(id){
+async function saveVoucherPNG(id){
  const v=companionBox.wishes.find(w=>w.id===id);if(!v)return;
  const t=WISH_THEMES[v.theme]||WISH_THEMES['midnight-gold'];
  const W=1080,H=1440,canvas=document.createElement('canvas');
@@ -937,14 +958,19 @@ function saveVoucherPNG(id){
  g.restore();
 
  g.fillStyle=t.border;g.font='700 28px -apple-system,"PingFang SC",sans-serif';
- g.fillText(v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭此卡截图微信兑现`,W/2,1296);
- canvas.toBlob(blob=>{
-  if(!blob)return;
-  const url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download=`星光心愿卡-${v.serial}.png`;document.body.append(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),30000);
-  toast('已导出高清心愿卡，可直接发微信兑现～');
- },'image/png');
+ g.fillText(v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭此卡微信兑现`,W/2,1296);
+ let blob=null;
+ try{blob=dataUrlToBlob(canvas.toDataURL('image/png'));}catch{}
+ if(!blob){blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));}
+ if(!blob)return;
+ const res=await shareOrDownloadFile({
+  blob,
+  filename:`星光心愿卡-${v.serial}.png`,
+  mimeType:'image/png',
+  fallbackDownload:downloadBlob
+ });
+ if(res.method==='share')toast('心愿卡已交给系统保存 / 分享 ✨');
+ else if(res.method==='download')toast('已导出高清心愿卡，可直接发微信兑现～');
 }
 
 function starlightPostMarkup(){
@@ -956,7 +982,7 @@ function starlightPostMarkup(){
   ${postTab==='receive'?`<form id="gift-receive-form" class="sg-post-pane">
    <label>粘贴微信收到的星光密令<textarea name="giftCode" rows="4" placeholder="支持直接粘贴整条微信消息（含 SG1:... 密令）" required></textarea></label>
    <button type="submit" class="button primary full-width">拆开星光来信</button>
-  </form>`:lastGeneratedCode?`<div class="sg-post-pane sg-post-done">
+  </form>${companionBox.customWhispers.length?`<div class="sg-whisper-box"><h4>已装入的专属悄悄话（${companionBox.customWhispers.length} 句）</h4><div class="sg-whisper-list">${companionBox.customWhispers.map((w,i)=>`<div class="sg-whisper-row"><span>${esc(w)}</span><button type="button" class="sg-anniv-del" data-action="delete-whisper" data-index="${i}" aria-label="删除悄悄话">✕</button></div>`).join('')}</div></div>`:''}`:lastGeneratedCode?`<div class="sg-post-pane sg-post-done">
    <div class="sg-letter-card">
     <div class="sg-letter-head"><span>✨ 新密令已生成</span><small>去微信粘贴发送给她</small></div>
     ${lastGeneratedSummary?`<p class="sg-pref-sub">${esc(lastGeneratedSummary)}</p>`:''}
@@ -1059,9 +1085,19 @@ function syncPreferencesUI(){
 
 function manageTasks(){
  const visible=state.tasks.filter(t=>!t.deletedAt);
- openModal('清单管理',`<p class="field-help">归档或删除事项，已有足迹不会删除。</p>${visible.length?`<div class="managed-list">${visible.map(task=>`<div class="managed-task" data-task-id="${esc(task.id)}"><span><strong>${esc(task.title)}</strong><small>${scheduleName(task)} · ${task.startDate}${task.archived?' · 已归档':''}</small></span><div class="managed-task-actions">${button(task.archived?'恢复':'归档','archive-task','text',`data-id="${esc(task.id)}" data-archived="${task.archived?'false':'true'}" aria-label="${task.archived?'恢复':'归档'}：${esc(task.title)}"`)}${button('删除','confirm-delete-task','text danger',`data-id="${esc(task.id)}" data-return="manage" aria-label="删除：${esc(task.title)}"`)}</div></div>`).join('')}</div>`:'<p>清单里还没有事项。</p>'}${button('添加事项','new-task','primary full-width')}`,'manage');
+ openModal('清单管理',`<p class="field-help">归档或删除事项，已有足迹不会删除。</p>${visible.length?`<div class="managed-list">${visible.map(task=>`<div class="managed-task" data-task-id="${esc(task.id)}"><span><strong>${esc(task.title)}</strong><small>${scheduleName(task)} · ${task.startDate}${task.archived?' · 已归档':''}</small></span><div class="managed-task-actions">${button('编辑','edit-task','text',`data-id="${esc(task.id)}" data-return="manage" aria-label="编辑：${esc(task.title)}"`)}${button(task.archived?'恢复':'归档','archive-task','text',`data-id="${esc(task.id)}" data-archived="${task.archived?'false':'true'}" aria-label="${task.archived?'恢复':'归档'}：${esc(task.title)}"`)}${button('删除','confirm-delete-task','text danger',`data-id="${esc(task.id)}" data-return="manage" aria-label="删除：${esc(task.title)}"`)}</div></div>`).join('')}</div>`:'<p>清单里还没有事项。</p>'}${button('添加事项','new-task','primary full-width')}`,'manage');
 }
-function taskDetails(id,date=activeDate()){const task=state.tasks.find(t=>t.id===id);if(!task||task.deletedAt)return;openModal('这一件小事',`<div class="entry-detail"><span class="eyebrow">${labelDate(date,true)}</span><h3>${esc(task.title)}</h3>${task.note?`<p>${esc(task.note)}</p>`:''}<p class="field-help">${scheduleName(task)} · ${task.startDate}</p>${button('完成这件事','check-in','primary full-width',`data-id="${esc(id)}" data-date="${date}"`)}${button('归档','archive-task','text full-width',`data-id="${esc(id)}" data-archived="true"`)}${button('删除','confirm-delete-task','text danger full-width',`data-id="${esc(id)}" data-return="task-detail" data-date="${date}"`)}</div>`,'task-detail');}
+function editTaskModal(id,origin='task-detail',date=activeDate()){
+ const task=state.tasks.find(t=>t.id===id);if(!task||task.deletedAt){toast('这件事已删除或不存在。');return;}
+ openModal('编辑事项',`<form id="edit-task-form" data-task-id="${esc(id)}" data-return="${esc(origin)}" data-date="${esc(date)}">
+  <label>想做的事<input name="title" maxlength="60" value="${esc(task.title)}" required autofocus></label>
+  <label>备注 <span>可选</span><input name="note" maxlength="300" value="${esc(task.note)}" placeholder="一句小提醒"></label>
+  <label>开始日期<input type="date" name="startDate" value="${esc(task.schedule==='once'?(task.date||task.startDate):task.startDate)}" required></label>
+  <fieldset class="repeat-options"><legend>重复</legend>${[['once','仅这一天'],['daily','每天'],['weekdays','周一至周五']].map(([value,label])=>`<label><input type="radio" name="schedule" value="${value}" ${task.schedule===value?'checked':''}><span>${label}</span></label>`).join('')}</fieldset>
+  <div class="modal-actions">${button('取消',origin==='manage'?'manage-tasks':'task-detail','secondary',`data-id="${esc(id)}" data-date="${esc(date)}"`)}<button type="submit" class="button primary">保存修改</button></div>
+ </form>`,'edit-task');
+}
+function taskDetails(id,date=activeDate()){const task=state.tasks.find(t=>t.id===id);if(!task||task.deletedAt)return;openModal('这一件小事',`<div class="entry-detail"><span class="eyebrow">${labelDate(date,true)}</span><h3>${esc(task.title)}</h3>${task.note?`<p>${esc(task.note)}</p>`:''}<p class="field-help">${scheduleName(task)} · ${task.startDate}</p>${button('完成这件事','check-in','primary full-width',`data-id="${esc(id)}" data-date="${date}"`)}${button('编辑事项','edit-task','secondary full-width',`data-id="${esc(id)}" data-return="task-detail" data-date="${date}"`)}${button('归档','archive-task','text full-width',`data-id="${esc(id)}" data-archived="true"`)}${button('删除','confirm-delete-task','text danger full-width',`data-id="${esc(id)}" data-return="task-detail" data-date="${date}"`)}</div>`,'task-detail');}
 const deletionSnapshot=(s,id)=>JSON.stringify({task:s.tasks.find(t=>t.id===id),entries:s.entries.filter(e=>e.taskId===id)});
 function confirmDeleteTask(el){
  const id=el.dataset.id,task=state.tasks.find(t=>t.id===id);if(!task||task.deletedAt){toast('这件事已删除或不存在。');return;}
@@ -1112,7 +1148,21 @@ function updatePhotoPreview(){
 }
 async function selectPhoto(file){if(!file)return;stopPhoto();const generation=photoGeneration,controller=photoController=new AbortController(),form=modal.querySelector('#settings-form'),submit=form?.querySelector('[type="submit"]');if(!form)return;submit.disabled=true;modal.querySelector('.modal-error').textContent='';try{const source=await openCompanionPhoto(file,{signal:controller.signal});if(generation!==photoGeneration||!modal.open||dialogKind!=='personalize'){source.dispose();return;}photoCleanup=mountPhotoCrop($('#photo-editor'),source,{onUse:data=>{draftAvatar={type:'photo',dataUrl:data};stopPhoto();updatePhotoPreview();submit.disabled=false;focusControl($('#companion-file'));},onCancel:()=>{stopPhoto();submit.disabled=false;focusControl($('#companion-file'));},onError:modalError});}catch(e){if(generation===photoGeneration&&!controller.signal.aborted){submit.disabled=false;modalError(e);}}}
 
-function downloadJSON(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+async function exportBackup(){
+ const base=`星愿花园-备份-${localDate()}`;
+ const blob=new Blob([JSON.stringify(safetyData(),null,2)],{type:'application/json'});
+ const res=await shareOrDownloadFile({
+  blob,
+  filename:`${base}.json`,
+  mimeType:'application/json',
+  alternateFilename:`${base}.json.txt`,
+  alternateMimeType:'text/plain',
+  fallbackDownload:downloadBlob
+ });
+ if(res.method==='share')toast('备份已交给系统分享，可发微信或存入“文件” ✨');
+ else if(res.method==='download')toast('备份文件已导出。');
+}
 function safetyData(){
  const keys=[STORAGE_KEY,BACKUP_KEY,LEGACY_KEY,LEGACY_BACKUP,'starwish-garden:last-deleted:v1',MIGRATION_KEY,COMPANION_KEY,COMPANION_BACKUP_KEY,PREFS_KEY],raw={};
  for(const key of keys){const value=localStorage.getItem(key);if(value!==null)raw[key]=value;}
@@ -1122,7 +1172,7 @@ function safetyData(){
  if(new TextEncoder().encode(JSON.stringify(result,null,2)).length>MAX_BACKUP_BYTES)throw Error('备份超过 32 MiB 上限，未导出不完整文件。');
  return result;
 }
-function backup(){openModal('数据与备份',`<p>包含旅途、照片与历史记录；文件未加密，换设备前请先导出备份。</p><div class="backup-actions">${button('导出备份','export','primary full-width')}<label class="file-import">${icon('upload')}<span>导入备份</span><input type="file" id="import-file" accept="application/json,.json" aria-label="导入备份"></label></div>`,'backup');}
+function backup(){openModal('数据与备份',`<p>包含旅途、照片与历史记录；文件未加密，换设备前请先导出备份。</p><div class="backup-actions">${button('导出备份','export','primary full-width')}<label class="file-import">${icon('upload')}<span>导入备份</span><input type="file" id="import-file" accept="application/json,.json,.txt,text/plain" aria-label="导入备份"></label></div>`,'backup');}
 function previewImport(candidate,expected,source='JSON 备份'){importCandidate=candidate;importExpected=expected;const s=stats(candidate);openModal('确认恢复？',`<p>来自${esc(source)}：<strong>${candidate.tasks.length} 个事项、${s.total} 步、${s.days} 天</strong>。</p><p class="field-help">确认后当前旅途会自动留存一份副本，旧版记录不会覆盖。</p><div class="modal-actions">${button('取消','backup','secondary')}${button('确认恢复','confirm-import','primary')}</div>`,'import');}
 async function readBackup(file){if(!file)return;const epoch=dialogEpoch;try{if(file.size>MAX_BACKUP_BYTES)throw Error('备份文件超过 32 MiB。');const expected=localStorage.getItem(STORAGE_KEY),text=await file.text();let candidate,compRaw=null,source='JSON 备份';const parsed=JSON.parse(text);if(parsed.app==='starwish-garden-safety'){source='综合备份';if(parsed.formatVersion!==1||!parsed.raw||typeof parsed.raw!=='object')throw Error('备份格式不正确。');const growth=parsed.raw[STORAGE_KEY],old=parsed.raw[LEGACY_KEY];candidate=growth?validateState(JSON.parse(growth)):old?migrateV1(JSON.parse(old)):null;if(typeof parsed.raw[COMPANION_KEY]==='string')compRaw=JSON.stringify(validateCompanionState(JSON.parse(parsed.raw[COMPANION_KEY])));if(!candidate)throw Error('这份备份没有可导入的记录。');}else candidate=parseBackup(text);if(epoch!==dialogEpoch||!modal.open||dialogKind!=='backup')return;importCompanionRaw=compRaw;previewImport(candidate,expected,source);}catch(e){modalError(e);}}
 async function restore(){
@@ -1216,6 +1266,10 @@ const actions={
  },
  'open-capsules':()=>openCapsules(),
  'read-capsule':el=>{triggerHaptic();playGentleChime(4);openCapsules(el.dataset.id);},
+ 'delete-capsule':el=>{try{saveCompanion(deleteCustomCapsule(companionBox,el.dataset.id));render();openCapsules();toast('已删除这封来信。');}catch(e){modalError(e);}},
+ 'delete-whisper':el=>{try{saveCompanion(deleteCustomWhisper(companionBox,Number(el.dataset.index)));modal.querySelector('.modal-body').innerHTML=starlightPostMarkup();toast('已删除这句悄悄话。');}catch(e){modalError(e);}},
+ 'entry-sticker':el=>{const ta=modal.querySelector('#entry-note-form textarea');if(!ta)return;const s=el.dataset.sticker||'';if(s&&ta.value.length+s.length+1<=300){ta.value=ta.value?`${ta.value} ${s}`:s;ta.focus();}},
+ 'edit-task':el=>editTaskModal(el.dataset.id,el.dataset.return||'task-detail',el.dataset.date||activeDate()),
  'special-celebration':el=>showSpecialCelebration(el.dataset.title||''),
  'add-anniv-row':()=>{
   const list=modal.querySelector('[data-anniv-list]');if(!list)return;
@@ -1248,14 +1302,14 @@ const actions={
  'test-sound':()=>{triggerHaptic();playSoundShowcase();},
  'avatar-default':()=>{stopPhoto();draftAvatar=structuredClone(DEFAULT_AVATAR);updatePhotoPreview();const submit=modal.querySelector('[type="submit"]');if(submit)submit.disabled=false;},
  'manage-tasks':manageTasks,'confirm-delete-task':confirmDeleteTask,'cancel-delete-task':cancelDeleteTask,'delete-task':applyTaskDeletion,'archive-task':async el=>{const epoch=dialogEpoch;try{await commit(next=>archiveTask(next,el.dataset.id,el.dataset.archived==='true'));if(epoch===dialogEpoch&&modal.open)manageTasks();}catch(e){modalError(e);}},
- backup,export:()=>{try{downloadJSON(safetyData(),`星愿花园-备份-${localDate()}.json`);}catch(e){modalError(e);}},'confirm-import':async()=>{try{await restore();}catch(e){modalError(e);}},
+ backup,export:async()=>{try{await exportBackup();}catch(e){modalError(e);}},'confirm-import':async()=>{try{await restore();}catch(e){modalError(e);}},
  'confirm-migration':async()=>{try{await migrate();}catch(e){modalError(e);}},updates,'check-update':()=>{if(!updateStatus.checking&&!updateStatus.applying)void updater.check();},'apply-update':applyUpdate,'defer-update':deferUpdate,skip:()=>$('#main').focus()
 };
 
 document.addEventListener('click',event=>{const target=event.target.closest('[data-action]');if(!target||target.disabled)return;const action=actions[target.dataset.action];if(action){event.preventDefault();if(app.contains(target))lastPageTrigger=rememberFocus(target);void action(target);}});
 document.addEventListener('submit',async event=>{
  const form=event.target;
- if(!['task-form','settings-form','wish-form','gift-receive-form','gift-compose-form'].includes(form.id))return;
+ if(!['task-form','edit-task-form','entry-note-form','settings-form','wish-form','gift-receive-form','gift-compose-form'].includes(form.id))return;
  event.preventDefault();
  const submit=form.querySelector('[type="submit"]');
  if(submit?.disabled)return;
@@ -1265,6 +1319,16 @@ document.addEventListener('submit',async event=>{
   if(form.id==='task-form'){
    await commit(next=>addTask(next,{title:data.get('title'),note:data.get('note'),schedule:data.get('schedule'),startDate:data.get('startDate'),date:data.get('startDate')}));
    if(epoch===dialogEpoch)closeModal();toast('已放进清单。');
+  }else if(form.id==='edit-task-form'){
+   const taskId=form.dataset.taskId,origin=form.dataset.return||'task-detail',d=form.dataset.date||activeDate();
+   await commit(next=>updateTask(next,taskId,{title:data.get('title'),note:data.get('note'),schedule:data.get('schedule'),startDate:data.get('startDate'),date:data.get('startDate')}));
+   if(epoch===dialogEpoch){if(origin==='manage')manageTasks();else closeModal();}
+   toast('事项已更新。');
+  }else if(form.id==='entry-note-form'){
+   const entryId=form.dataset.entryId;
+   await commit(next=>updateEntryNote(next,entryId,data.get('entryNote')||''));
+   if(epoch===dialogEpoch)entryDetails(entryId);
+   toast('心情小记已保存。');
   }else if(form.id==='wish-form'){
    const total=stats(state,localDate()).total;
    let chosenTheme=prefs.wishTheme==='auto'?null:prefs.wishTheme,nextWishBag=null;

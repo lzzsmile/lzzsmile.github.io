@@ -34,3 +34,12 @@ test('checkIn honors a valid preferred interaction and falls back to random othe
  assert.equal(e1.note,'今天阳光很好 🌸');
  g.validateState(s);
 });
+test('updateTask edits title, note and compatible schedule while protecting historical entries',()=>{
+ const s=create(),t=task(s,{title:'读书 10 分钟',schedule:'daily',startDate:'2026-11-01'});
+ g.checkIn(s,t.id,'2026-11-08','',now,()=>0); // 2026-11-08 is Sunday
+ g.updateTask(s,t.id,{title:'读书 20 分钟',note:'睡前看',schedule:'daily',startDate:'2026-11-05'},at);
+ assert.equal(t.title,'读书 20 分钟');assert.equal(t.note,'睡前看');assert.equal(t.startDate,'2026-11-05');
+ assert.throws(()=>g.updateTask(s,t.id,{schedule:'weekdays'},at),/2026-11-08/);
+ assert.throws(()=>g.updateTask(s,t.id,{startDate:'2026-11-09'},at),/2026-11-08/);
+ g.validateState(s);
+});
