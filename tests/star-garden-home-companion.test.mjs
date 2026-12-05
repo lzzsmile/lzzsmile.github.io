@@ -93,11 +93,18 @@ test('starlight gift code encodes UTF-8 WeChat messages and claims bonus idempot
 });
 
 test('special day detection and living garden flora stages work cleanly',()=>{
- const info=specialDayInfo({birthday:'06-18',anniversary:'2023-12-05'},'2026-12-05');
+ const info=specialDayInfo({birthday:'06-18',anniversaries:[
+  {id:'a1',title:'相识纪念日',date:'2021-12-05'},
+  {id:'a2',title:'结婚纪念日',date:'2023-12-05'},
+  {id:'a3',title:'领证纪念日',date:'2022-05-20'}
+ ]},'2026-12-05');
  assert.equal(info.isAnniversary,true);
  assert.equal(info.isBirthday,false);
- assert.ok(info.togetherDays>1000);
- assert.match(info.banner,/纪念日快乐/);
+ assert.equal(info.events.length,2);
+ assert.match(info.events[0].label,/相识纪念日快乐 · 第 5 周年/);
+ assert.match(info.events[1].label,/结婚纪念日快乐 · 第 3 周年/);
+ assert.ok(info.togetherDays>1800);
+ assert.match(info.banner,/结婚纪念日快乐/);
  assert.equal(gardenFloraSVG(0),'');
  assert.match(gardenFloraSVG(2),/sg-flora-sprouts/);
  assert.match(gardenFloraSVG(10),/sg-flora-bloom/);

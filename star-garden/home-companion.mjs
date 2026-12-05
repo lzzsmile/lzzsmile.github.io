@@ -108,7 +108,7 @@ export const MOOD_OPTIONS=Object.freeze([
 ].map(Object.freeze));
 
 export function emptyCompanionState(){
- return {version:1,anniversary:'',bonusLumens:0,customWhispers:[],customCapsules:[],openedCapsules:[],wishes:[],claimedGiftIds:[],moodDate:'',moodId:''};
+ return {version:1,anniversary:'',anniversaries:[],bonusLumens:0,customWhispers:[],customCapsules:[],openedCapsules:[],wishes:[],claimedGiftIds:[],moodDate:'',moodId:''};
 }
 
 const safeStr=(v,max)=>typeof v==='string'&&v.length<=max?v.trim():'';
@@ -118,6 +118,16 @@ export function validateCompanionState(raw){
  const base=emptyCompanionState();
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return base;
  if(raw.anniversary&&isShortDate(raw.anniversary))base.anniversary=raw.anniversary;
+ if(Array.isArray(raw.anniversaries)){
+  base.anniversaries=raw.anniversaries.filter(a=>a&&typeof a==='object'&&isShortDate(a.date)).slice(0,20).map((a,i)=>({
+   id:safeStr(a.id,60)||`anniv-${i+1}`,
+   title:safeStr(a.title,24)||'纪念日',
+   date:a.date
+  }));
+ }else if(base.anniversary){
+  base.anniversaries=[{id:'anniv-legacy',title:'纪念日',date:base.anniversary}];
+ }
+ if(base.anniversaries.length&&!base.anniversary)base.anniversary=base.anniversaries[0].date;
  if(Number.isSafeInteger(raw.bonusLumens)&&raw.bonusLumens>=0&&raw.bonusLumens<=1_000_000)base.bonusLumens=raw.bonusLumens;
  if(Array.isArray(raw.customWhispers)){
   base.customWhispers=raw.customWhispers.map(x=>safeStr(x,120)).filter(Boolean).slice(0,60);
@@ -292,21 +302,45 @@ export function applyStarlightGift(companionState,rawText,now=new Date().toISOSt
   if(!next.customWhispers.includes(w))next.customWhispers.unshift(w);
  }
  next.customWhispers=next.customWhispers.slice(0,60);
- if(gift.anniversary)next.anniversary=gift.anniversary;
+ if(gift.anniversary){
+  next.anniversary=gift.anniversary;
+  if(!next.anniversaries.some(a=>a.date===gift.anniversary)){
+   next.anniversaries.push({id:'anniv-gift-'+gift.id,title:'纪念日',date:gift.anniversary});
+  }
+ }
  return {state:next,gift:{...gift,capsule:capsuleToSave},addedBonus,alreadyClaimed,isNewCapsule};
 }
 
-export function specialDayInfo({birthday='',anniversary=''}={},today=''){
- if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return {togetherDays:0,isBirthday:false,isAnniversary:false,banner:''};
+export function specialDayInfo({birthday='',anniversary='',anniversaries=[]}={},today=''){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return {togetherDays:0,isBirthday:false,isAnniversary:false,banner:'',events:[]};
  const md=today.slice(5);
+ const list=Array.isArray(anniversaries)&&anniversaries.length?anniversaries:(anniversary?[{id:'anniv-legacy',title:'纪念日',date:anniversary}]:[]);
  const isBirthday=Boolean(birthday&&birthday.slice(-5)===md);
- const isAnniversary=Boolean(anniversary&&anniversary.slice(-5)===md);
  let togetherDays=0;
- if(/^\d{4}-\d{2}-\d{2}$/.test(anniversary)&&anniversary<=today){
-  togetherDays=Math.floor((Date.parse(today+'T12:00:00Z')-Date.parse(anniversary+'T12:00:00Z'))/86_400_000)+1;
+ const matched=[];
+ const todayMs=Date.parse(today+'T12:00:00Z');
+ const todayYear=Number(today.slice(0,4));
+ for(const item of list){
+  if(!item?.date||!isShortDate(item.date))continue;
+  let days=0,years=0;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(item.date)&&item.date<=today){
+   days=Math.floor((todayMs-Date.parse(item.date+'T12:00:00Z'))/86_400_000)+1;
+   if(days>togetherDays)togetherDays=days;
+   years=Math.max(0,todayYear-Number(item.date.slice(0,4)));
+  }
+  if(item.date.slice(-5)===md){
+   matched.push({id:item.id||item.date,title:item.title||'纪念日',date:item.date,days,years});
+  }
  }
- const banner=isBirthday&&isAnniversary?'🎂💍 生日与纪念日双喜快乐':isBirthday?'🎂 生日快乐，愿你岁岁常欢愉':isAnniversary?`💍 纪念日快乐${togetherDays?` · 在一起第 ${togetherDays} 天`:''}`:'';
- return {togetherDays,isBirthday,isAnniversary,banner};
+ const isAnniversary=matched.length>0;
+ const events=[];
+ if(isBirthday)events.push({key:'birthday',title:'生日快乐',label:'🎂 生日快乐，愿你岁岁常欢愉'});
+ for(const a of matched){
+  const suffix=a.years>0?` · 第 ${a.years} 周年`:a.days>1?` · 第 ${a.days} 天`:'';
+  events.push({key:a.id,title:`${a.title}快乐`,label:`💍 ${a.title}快乐${suffix}`});
+ }
+ const banner=events.map(e=>e.label).join('  ');
+ return {togetherDays,isBirthday,isAnniversary,banner,events};
 }
 
 export function gardenFloraSVG(totalSteps=0){

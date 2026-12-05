@@ -1,4 +1,4 @@
-import {STORAGE_KEY,emptyState,localDate,addTask,tasksForDate,checkIn,undoEntry,archiveTask,deleteTask,history as entriesHistory,stats,validateState,parseBackup,migrateV1,finishInteraction,updateEntryNote,INTERACTIONS,hasConfiguredCompanion,monthDates,weekDates,shiftDate,shiftMonth,isDate} from './growth-model.mjs';
+import {STORAGE_KEY,emptyState,localDate,addTask,tasksForDate,checkIn,chooseInteraction,undoEntry,archiveTask,deleteTask,history as entriesHistory,stats,validateState,parseBackup,migrateV1,finishInteraction,updateEntryNote,INTERACTIONS,hasConfiguredCompanion,monthDates,weekDates,shiftDate,shiftMonth,isDate} from './growth-model.mjs';
 import {STORAGE_KEY as LEGACY_KEY,BACKUP_KEY as LEGACY_BACKUP,MAX_BACKUP_BYTES,validateState as validateLegacy,DEFAULT_AVATAR} from './model.mjs';
 import {icon,companion,lanternSVG} from './art.mjs';
 import {openCompanionPhoto,mountPhotoCrop} from './companion-photo.mjs';
@@ -23,7 +23,7 @@ const button=(text,action,cls='primary',attrs='')=>`<button type="button" class=
 
 let state=emptyState(),companionBox=emptyCompanionState(),prefs={interaction:'auto',theme:'auto',wishTheme:'auto',sound:true},storageError='',legacyRaw='',legacyError='',view='today',selectedDate=localDate(),visibleMonth=localDate().slice(0,7),weekAnchor=localDate(),calendarExpanded=false,dayWhenOpened=localDate(),cleanup=()=>{},dialogKind='',opener=null,lastPageTrigger=null,inputMethod='keyboard',suppressPop=false,mutationBusy=false,toastTimer,updateStatus={supported:'serviceWorker' in navigator},updater,updateDeferred=false,resonating=false,tapIdx=0,typeTimer=0;
 const homeCompanion=createHomeCompanionSession();
-let photoController,photoCleanup,photoGeneration=0,draftAvatar,draftShirt,settingsSnapshot,importCandidate,importCompanionRaw=null,importExpected,deleteCandidate,dialogEpoch=0,hapticEl=null,postTab='receive',postBonus=0,postIcon='💌',lastGeneratedCode='',lastGeneratedSummary='',returnToPrefs=false;
+let photoController,photoCleanup,photoGeneration=0,draftAvatar,draftShirt,settingsSnapshot,importCandidate,importCompanionRaw=null,importExpected,deleteCandidate,dialogEpoch=0,hapticEl=null,postTab='receive',postBonus=0,postIcon='💌',lastGeneratedCode='',lastGeneratedSummary='',returnToPrefs=false,lastSpecialScene=null;
 
 // Gentle crystal chime for companion badge taps (WebAudio, zero external assets)
 let chimeCtx=null;
@@ -198,10 +198,10 @@ function homeStage(s,doneCount,totalCount){
  const copy=stageCopy(s,doneCount,totalCount);
  const mood=activeMood();
  const pose=resonating?'hug':(mood?.pose||'normal');
- const special=specialDayInfo({birthday:state.settings.birthday,anniversary:companionBox.anniversary},today);
+ const special=specialDayInfo({birthday:state.settings.birthday,anniversary:companionBox.anniversary,anniversaries:companionBox.anniversaries},today);
  const unreadCapsules=companionBox.customCapsules.filter(c=>!companionBox.openedCapsules.includes(c.id)).length;
  const dayTag=special.togetherDays?` · 在一起 ${special.togetherDays} 天`:(s.days?` · 相伴 ${s.days} 天`:'');
- return `${special.banner?`<div class="sg-special-banner"><span>${esc(special.banner)}</span><button type="button" class="sg-special-btn" data-action="special-celebration">放一场星雨</button></div>`:''}
+ return `${special.events.length?`<div class="sg-special-stack">${special.events.map(ev=>`<div class="sg-special-banner"><span>${esc(ev.label)}</span><button type="button" class="sg-special-btn" data-action="special-celebration" data-title="${esc(ev.title)}">开启庆典 ✨</button></div>`).join('')}</div>`:''}
  <section class="sg-stage ${resonating?'is-resonating':''}" data-mood="${mood?.id||''}" style="--g:${ratio.toFixed(3)}" ${greeting?`data-home-greeting="${greeting.id}" data-home-visit="${greeting.visit}"`:''}>
   <div class="sg-stage-stars" aria-hidden="true">${STAGE_STARS}</div>
   <span class="sg-orb" aria-hidden="true"></span>
@@ -497,14 +497,16 @@ function showInteraction(id,replay=false){
  cleanup=current?mountCelebration(mount,{id:entry.interaction,settings:state.settings,steps:total,sound:prefs.sound,onSoundChange:on=>savePrefs({sound:on}),onNoteChange:note=>{void commit(next=>updateEntryNote(next,id,note)).catch(()=>{});},onComplete,onFinishFocus:focusControl,onReplay:()=>showInteraction(id,true)}):mountInteraction(mount,{kind:entry.interaction,settings:state.settings,entry,onComplete});
 }
 
-function showSpecialCelebration(){
- const special=specialDayInfo({birthday:state.settings.birthday,anniversary:companionBox.anniversary},localDate());
- const title=special.banner||'专属星雨庆典';
- const total=stats(state,localDate()).total;
- const body=celebrationMarkup('cloud-curtain',{id:'',title},{replay:true,settings:state.settings,steps:total,allowNote:false,badgeText:'限定庆典'});
- openModal('花火星雨',body,'interaction','celebration');
+function showSpecialCelebration(customTitle='',prevScene=lastSpecialScene){
+ const special=specialDayInfo({birthday:state.settings.birthday,anniversary:companionBox.anniversary,anniversaries:companionBox.anniversaries},localDate());
+ const title=customTitle||special.events[0]?.title||special.banner||'专属纪念日庆典';
+ const sceneId=chooseInteraction(prevScene);
+ lastSpecialScene=sceneId;
+ const sc=SCENES[sceneId],total=stats(state,localDate()).total;
+ const body=celebrationMarkup(sceneId,{id:'',title},{replay:true,settings:state.settings,steps:total,allowNote:false,badgeText:'限定庆典'});
+ openModal(sc.title,body,'interaction','celebration');
  const mount=modal.querySelector('.modal-body');
- cleanup=mountCelebration(mount,{id:'cloud-curtain',settings:state.settings,steps:total,sound:prefs.sound,onSoundChange:on=>savePrefs({sound:on}),onComplete:()=>{},onFinishFocus:focusControl,onReplay:showSpecialCelebration});
+ cleanup=mountCelebration(mount,{id:sceneId,settings:state.settings,steps:total,sound:prefs.sound,onSoundChange:on=>savePrefs({sound:on}),onComplete:()=>{},onFinishFocus:focusControl,onReplay:()=>showSpecialCelebration(title,sceneId)});
 }
 
 function openCapsules(activeId=''){
@@ -1051,8 +1053,17 @@ async function applyTaskDeletion(el){
  catch(e){if(epoch===dialogEpoch&&modal.open){el.disabled=false;modalError(e);}}
 }
 
+function annivRowHTML(item={title:'',date:''}){
+ return `<div class="sg-anniv-row">
+  <input type="text" name="annivTitle" maxlength="24" value="${esc(item.title||'')}" placeholder="如：结婚纪念日" aria-label="纪念日名称">
+  <input type="text" name="annivDate" maxlength="12" value="${esc(item.date||'')}" placeholder="2022-05-20" aria-label="纪念日日期">
+  <button type="button" class="sg-anniv-del" data-action="remove-anniv-row" aria-label="删除纪念日">✕</button>
+ </div>`;
+}
+
 function personalize(){
  settingsSnapshot=structuredClone(state.settings);draftAvatar=structuredClone(state.settings.avatar||DEFAULT_AVATAR);draftShirt=state.settings.shirt;
+ const list=companionBox.anniversaries.length?companionBox.anniversaries:[{title:'',date:''}];
  openModal('专属星伴',`<form id="settings-form">
   <div class="settings-preview" data-action="preview-burst">${companion({...state.settings,avatar:draftAvatar,shirt:draftShirt},'hug',{medallion:true})}</div>
   <div class="photo-actions"><label class="button secondary upload-label">选择本机照片<input id="companion-file" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"></label>${button('默认形象','avatar-default','text')}</div>
@@ -1062,8 +1073,11 @@ function personalize(){
   <label>寄语<textarea name="dedication" maxlength="160" rows="2" placeholder="慢慢走，每一步都算数。">${esc(state.settings.dedication)}</textarea></label>
   <label class="color-label">主题色<input name="shirt" type="color" value="${esc(state.settings.shirt)}"></label>
   <div class="sg-swatches">${SWATCHES.map(hex=>`<button type="button" class="sg-swatch" data-action="pick-swatch" data-hex="${hex}" style="background:${hex}" aria-pressed="${state.settings.shirt.toLowerCase()===hex}" aria-label="主题色 ${hex}"></button>`).join('')}</div>
-  <label>生日 <span>月-日</span><input name="birthday" value="${esc(state.settings.birthday)}" placeholder="06-18" inputmode="numeric" maxlength="5"></label>
-  <label>纪念日 <span>年-月-日 或 月-日</span><input name="anniversary" value="${esc(companionBox.anniversary)}" placeholder="2022-05-20" maxlength="10"></label>
+  <label>生日 <span>月-日</span><input name="birthday" value="${esc(state.settings.birthday)}" placeholder="例如 06-18 或 0618" maxlength="10"></label>
+  <div class="sg-anniv-box">
+   <div class="sg-pref-head"><span class="sg-anniv-label">纪念日 <span>可设多个，当天随机 3D 庆典</span></span><button type="button" class="sg-pref-preview-btn" data-action="add-anniv-row">+ 添加</button></div>
+   <div class="sg-anniv-list" data-anniv-list>${list.map(annivRowHTML).join('')}</div>
+  </div>
   <button type="submit" class="button primary full-width">保存</button>
  </form>`,'personalize');
 }
@@ -1179,7 +1193,18 @@ const actions={
  },
  'open-capsules':()=>openCapsules(),
  'read-capsule':el=>{triggerHaptic();playGentleChime(4);openCapsules(el.dataset.id);},
- 'special-celebration':showSpecialCelebration,
+ 'special-celebration':el=>showSpecialCelebration(el.dataset.title||''),
+ 'add-anniv-row':()=>{
+  const list=modal.querySelector('[data-anniv-list]');if(!list)return;
+  if(list.children.length>=20){toast('最多可添加 20 个纪念日。');return;}
+  list.insertAdjacentHTML('beforeend',annivRowHTML());
+  list.lastElementChild?.querySelector('input')?.focus();
+ },
+ 'remove-anniv-row':el=>{
+  const row=el.closest('.sg-anniv-row'),list=row?.parentElement;if(!row||!list)return;
+  if(list.children.length>1)row.remove();
+  else row.querySelectorAll('input').forEach(i=>i.value='');
+ },
  'wish-house':openWishHouse,
  'open-voucher':el=>openWishVoucher(el.dataset.id),
  'spark-voucher':el=>{triggerHaptic();triggerVoucherBurst(el.dataset.theme);},
@@ -1246,20 +1271,48 @@ document.addEventListener('submit',async event=>{
    try{await navigator.clipboard?.writeText(msg);toast('已复制星光密令，直接去微信粘贴发送吧！');}catch{toast('已生成星光密令，请点击下方复制。');}
    modal.querySelector('.modal-body').innerHTML=starlightPostMarkup();
   }else{
-   const birthday=data.get('birthday').trim();
-   if(birthday&&(!/^\d{2}-\d{2}$/.test(birthday)||localDate(new Date('2024-'+birthday+'T12:00:00'))!=='2024-'+birthday))throw Error('生日请填写有效月-日，例如 06-18。');
-   const anniv=(data.get('anniversary')||'').trim();
-   if(anniv&&!(/^\d{4}-\d{2}-\d{2}$/.test(anniv)&&isDate(anniv))&&!(/^\d{2}-\d{2}$/.test(anniv)&&isDate('2024-'+anniv)))throw Error('纪念日请填写如 2022-05-20 或 05-20。');
+   const pad2=n=>String(n).padStart(2,'0');
+   const parseMD=raw=>{
+    const s=raw.trim();if(!s)return '';
+    if(/^\d{4}$/.test(s))return `${s.slice(0,2)}-${s.slice(2)}`;
+    const m=/^(\d{1,2})\s*[-/.月]\s*(\d{1,2})日?$/.exec(s);
+    return m?`${pad2(m[1])}-${pad2(m[2])}`:s;
+   };
+   const parseAnniv=raw=>{
+    const s=raw.trim();if(!s)return '';
+    if(/^\d{8}$/.test(s))return `${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6)}`;
+    const ymd=/^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})日?$/.exec(s);
+    if(ymd)return `${ymd[1]}-${pad2(ymd[2])}-${pad2(ymd[3])}`;
+    return parseMD(s);
+   };
+   const birthday=parseMD(data.get('birthday')||'');
+   if(birthday&&(!/^\d{2}-\d{2}$/.test(birthday)||localDate(new Date('2024-'+birthday+'T12:00:00'))!=='2024-'+birthday))throw Error('生日请填写有效月-日，例如 06-18 或 0618。');
+   const titles=data.getAll('annivTitle'),dates=data.getAll('annivDate'),anniversaries=[];
+   for(let i=0;i<Math.max(titles.length,dates.length);i++){
+    const t=(titles[i]||'').trim(),d=parseAnniv(dates[i]||'');
+    if(!t&&!d)continue;
+    if(!d||(!(/^\d{4}-\d{2}-\d{2}$/.test(d)&&isDate(d))&&!(/^\d{2}-\d{2}$/.test(d)&&isDate('2024-'+d)))){
+     throw Error(`第 ${i+1} 个纪念日日期无效，请填写如 2022-05-20、20220520 或 05-20。`);
+    }
+    anniversaries.push({id:`anniv-${i+1}-${d.replaceAll('-','')}`,title:t||'纪念日',date:d});
+   }
    const savedAvatar=structuredClone(draftAvatar);
    await commit(next=>{if(JSON.stringify(next.settings)!==JSON.stringify(settingsSnapshot))throw Error('设置已在其他页面改变，请重新打开。');Object.assign(next.settings,{companionConfigured:true,recipient:data.get('recipient').trim(),companion:data.get('companion').trim()||'星伴',dedication:data.get('dedication').trim(),birthday,shirt:data.get('shirt'),avatar:savedAvatar});});
-   saveCompanion({...companionBox,anniversary:anniv});
+   saveCompanion({...companionBox,anniversary:anniversaries[0]?.date||'',anniversaries});
    render();
    if(epoch===dialogEpoch)closeModal();toast('已保存。');
   }
  }catch(e){if(submit)submit.disabled=false;modalError(e);}
 });
 document.addEventListener('change',event=>{if(event.target.id==='import-file')void readBackup(event.target.files[0]);if(event.target.id==='companion-file')void selectPhoto(event.target.files[0]);});
-document.addEventListener('input',event=>{if(event.target.name==='shirt'){draftShirt=event.target.value;updatePhotoPreview();}});
+document.addEventListener('input',event=>{
+ if(event.target.name==='shirt'){draftShirt=event.target.value;updatePhotoPreview();}
+ else if(event.target.name==='birthday'&&/^\d{4}$/.test(event.target.value.trim())){event.target.value=`${event.target.value.trim().slice(0,2)}-${event.target.value.trim().slice(2)}`;}
+ else if(event.target.name==='annivDate'){
+  const v=event.target.value.trim();
+  if(/^\d{8}$/.test(v))event.target.value=`${v.slice(0,4)}-${v.slice(4,6)}-${v.slice(6)}`;
+ }
+});
 document.addEventListener('pointerdown',()=>{inputMethod='pointer';},{capture:true});
 document.addEventListener('keydown',event=>{if(!['Shift','Control','Alt','Meta'].includes(event.key)){inputMethod='keyboard';document.querySelectorAll('[data-pointer-focus]').forEach(el=>delete el.dataset.pointerFocus);}});
 
