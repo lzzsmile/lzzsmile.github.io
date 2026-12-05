@@ -1014,6 +1014,10 @@ dialog:not(.celebration-dialog) .modal-error{color:var(--danger-ink)}
  100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),var(--dy,-80px)) scale(.85)}
 }
 
+.sg-poster-preview{display:grid;gap:12px;justify-items:center}
+.sg-poster-img{width:100%;max-width:340px;height:auto;border-radius:18px;box-shadow:0 18px 42px -14px rgba(0,0,0,.65);-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
+.sg-poster-tip{margin:0;font-size:12.5px;color:var(--ink-2);text-align:center;line-height:1.55}
+
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,drawFromShuffleBag,emptyCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,deleteCustomCapsule,deleteCustomWhisper,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG,dataUrlToBlob,shareOrDownloadFile} from '../star-garden/home-companion.mjs';
+import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,drawFromShuffleBag,emptyCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,deleteCustomCapsule,deleteCustomWhisper,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG,dataUrlToBlob,shareOrDownloadFile,safeAsciiFilename,copyImageBlobToClipboard} from '../star-garden/home-companion.mjs';
 const home={view:'today',configured:true,now:0};
 test('twelve distinct, immutable greetings only contain display text',()=>{assert.equal(HOME_ENCOURAGEMENTS.length,12);assert.equal(new Set(HOME_ENCOURAGEMENTS.map(x=>x.id)).size,12);for(const x of HOME_ENCOURAGEMENTS){assert.ok(x.text.length>=12&&x.text.length<30);assert.equal(Object.hasOwn(x,'reply'),false);assert.ok(Object.isFrozen(x));}assert.ok(Object.isFrozen(HOME_ENCOURAGEMENTS));});
 test('random choice reaches every greeting and avoids the immediately previous one',()=>{for(let i=0;i<12;i++)assert.equal(pickHomeEncouragement(null,()=>i/12).id,HOME_ENCOURAGEMENTS[i].id);for(const last of HOME_ENCOURAGEMENTS)for(const r of [0,.5,.999999,1,-1,NaN])assert.notEqual(pickHomeEncouragement(last.id,()=>r).id,last.id);});
@@ -193,4 +193,22 @@ test('dataUrlToBlob and shareOrDownloadFile support iOS Web Share with safe fall
  assert.equal(r5.method,'download');
  assert.equal(dlName,'card.png');
  assert.equal(downloaded,2);
+
+ // 6. Pure ASCII filenames avoid iOS WeChat Share Extension Chinese-path errors
+ assert.equal(safeAsciiFilename('star-wish','SG-20261205-01','jpg'),'star-wish-SG-20261205-01.jpg');
+ assert.equal(safeAsciiFilename('星光心愿卡','中文/2026','png'),'file-2026.png');
+ assert.equal(safeAsciiFilename('star-garden-backup','2026-12-05','json.txt'),'star-garden-backup-2026-12-05.json.txt');
+
+ // 7. Clipboard image copy wraps Blob in Promise for Safari/iOS PWA compatibility
+ let writtenItems=[];
+ class FakeClipboardItem{constructor(map){this.map=map;}}
+ const copiedOk=await copyImageBlobToClipboard({
+  blob:pngBlob,
+  nav:{clipboard:{write:async items=>{writtenItems=items;}}},
+  ClipboardItemCtor:FakeClipboardItem
+ });
+ assert.equal(copiedOk,true);
+ assert.ok(writtenItems[0].map['image/png'] instanceof Promise);
+ assert.equal(await writtenItems[0].map['image/png'],pngBlob);
+ assert.equal(await copyImageBlobToClipboard({blob:pngBlob,nav:{}}),false);
 });

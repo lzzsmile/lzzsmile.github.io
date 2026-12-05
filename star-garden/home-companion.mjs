@@ -464,3 +464,26 @@ export async function shareOrDownloadFile({
  if(typeof fallbackDownload==='function')fallbackDownload(blob,filename);
  return {method:'download',filename,mimeType:primaryType};
 }
+
+export function safeAsciiFilename(prefix,token,ext){
+ const cleanPrefix=String(prefix||'file').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'')||'file';
+ const cleanToken=String(token||'').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'');
+ const cleanExt=String(ext||'').replace(/[^A-Za-z0-9.]+/g,'').replace(/^\.+|\.+$/g,'');
+ const stem=cleanToken?`${cleanPrefix}-${cleanToken}`:cleanPrefix;
+ return cleanExt?`${stem}.${cleanExt}`:stem;
+}
+
+export async function copyImageBlobToClipboard({
+ blob,
+ nav=globalThis.navigator,
+ ClipboardItemCtor=globalThis.ClipboardItem
+}={}){
+ if(!blob||typeof nav?.clipboard?.write!=='function'||typeof ClipboardItemCtor!=='function')return false;
+ const mime=blob.type||'image/png';
+ try{
+  await nav.clipboard.write([new ClipboardItemCtor({[mime]:Promise.resolve(blob)})]);
+  return true;
+ }catch{
+  return false;
+ }
+}

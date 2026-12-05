@@ -6,7 +6,7 @@ import {sceneMarkup,mountInteraction} from './three-interactions.mjs';
 import {SCENES,SCENE_IDS,isNewCelebration} from './celebrations/catalog.mjs';
 import {celebrationMarkup,mountCelebration} from './celebrations/interaction.mjs';
 import {APP_VERSION,createUpdater} from './update.mjs';
-import {createHomeCompanionSession,gardenTitle,COMPANION_KEY,COMPANION_BACKUP_KEY,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,cryptoRandom,drawFromShuffleBag,DEFAULT_CAPSULES,DEFAULT_WHISPERS,MOOD_OPTIONS,emptyCompanionState,validateCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,deleteCustomCapsule,deleteCustomWhisper,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG,dataUrlToBlob,shareOrDownloadFile} from './home-companion.mjs';
+import {createHomeCompanionSession,gardenTitle,COMPANION_KEY,COMPANION_BACKUP_KEY,WISH_COST,WISH_THEMES,WISH_THEME_IDS,chooseWishTheme,cryptoRandom,drawFromShuffleBag,DEFAULT_CAPSULES,DEFAULT_WHISPERS,MOOD_OPTIONS,emptyCompanionState,validateCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,deleteCustomCapsule,deleteCustomWhisper,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG,dataUrlToBlob,shareOrDownloadFile,safeAsciiFilename,copyImageBlobToClipboard} from './home-companion.mjs';
 import {remainingToday} from './star-path.mjs';
 
 const CALENDAR_MIN='0001-01-01';
@@ -737,7 +737,10 @@ function openWishVoucher(id){
  openModal('星光心愿凭证卡',`<div class="sg-voucher-wrap">
   ${voucherCardHTML(v,t)}
   <div class="sg-voucher-actions">
-   ${button('保存 / 分享高清心愿卡','save-voucher-png','primary full-width',`data-id="${esc(v.id)}"`)}
+   <div class="modal-actions">
+    ${button('保存 / 分享图片','save-voucher-png','primary',`data-id="${esc(v.id)}"`)}
+    ${button('复制图片发微信','copy-voucher-img','secondary',`data-id="${esc(v.id)}"`)}
+   </div>
    <div class="modal-actions">
     ${button('返回心愿屋','wish-house','secondary')}
     ${button(v.fulfilled?'设回待兑现':'标记已兑现 💛','toggle-voucher','secondary',`data-id="${esc(v.id)}"`)}
@@ -801,12 +804,11 @@ function drawFourPointStar(g,cx,cy,r,color){
  g.closePath();g.fill();g.restore();
 }
 
-async function saveVoucherPNG(id){
- const v=companionBox.wishes.find(w=>w.id===id);if(!v)return;
+function renderVoucherCanvas(v){
  const t=WISH_THEMES[v.theme]||WISH_THEMES['midnight-gold'];
  const W=1080,H=1440,canvas=document.createElement('canvas');
  canvas.width=W;canvas.height=H;
- const g=canvas.getContext('2d');if(!g)return;
+ const g=canvas.getContext('2d');if(!g)return null;
  const grad=g.createLinearGradient(0,0,W,H);
  grad.addColorStop(0,t.bg[0]);grad.addColorStop(.52,t.bg[1]);grad.addColorStop(1,t.bg[2]);
  g.fillStyle=grad;g.fillRect(0,0,W,H);
@@ -959,18 +961,45 @@ async function saveVoucherPNG(id){
 
  g.fillStyle=t.border;g.font='700 28px -apple-system,"PingFang SC",sans-serif';
  g.fillText(v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭此卡微信兑现`,W/2,1296);
+ return canvas;
+}
+
+function openVoucherImagePreview(v,dataUrl){
+ openModal('长按保存 / 发送心愿卡',`<div class="sg-poster-preview">
+  <img class="sg-poster-img" src="${dataUrl}" alt="星光心愿凭证卡">
+  <p class="sg-poster-tip">长按上方图片，选择「拷贝」或「存储到“照片”」后即可在微信发送</p>
+  ${button('返回凭证卡','open-voucher','secondary full-width',`data-id="${esc(v.id)}"`)}
+ </div>`,'voucher-image');
+}
+
+async function saveVoucherPNG(id){
+ const v=companionBox.wishes.find(w=>w.id===id);if(!v)return;
+ const canvas=renderVoucherCanvas(v);if(!canvas)return;
  let blob=null;
- try{blob=dataUrlToBlob(canvas.toDataURL('image/png'));}catch{}
- if(!blob){blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));}
+ try{blob=dataUrlToBlob(canvas.toDataURL('image/jpeg',0.92));}catch{}
+ if(!blob){blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.92));}
  if(!blob)return;
+ const filename=safeAsciiFilename('star-wish',v.serial,'jpg');
  const res=await shareOrDownloadFile({
   blob,
-  filename:`星光心愿卡-${v.serial}.png`,
-  mimeType:'image/png',
+  filename,
+  mimeType:'image/jpeg',
   fallbackDownload:downloadBlob
  });
  if(res.method==='share')toast('心愿卡已交给系统保存 / 分享 ✨');
  else if(res.method==='download')toast('已导出高清心愿卡，可直接发微信兑现～');
+}
+
+async function copyVoucherImage(id){
+ const v=companionBox.wishes.find(w=>w.id===id);if(!v)return;
+ const canvas=renderVoucherCanvas(v);if(!canvas)return;
+ let pngBlob=null;
+ try{pngBlob=dataUrlToBlob(canvas.toDataURL('image/png'));}catch{}
+ if(pngBlob){
+  const copied=await copyImageBlobToClipboard({blob:pngBlob});
+  if(copied){toast('已复制心愿卡图片，打开微信粘贴即可发送 💛');return;}
+ }
+ openVoucherImagePreview(v,canvas.toDataURL('image/jpeg',0.92));
 }
 
 function starlightPostMarkup(){
@@ -1150,13 +1179,13 @@ async function selectPhoto(file){if(!file)return;stopPhoto();const generation=ph
 
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 async function exportBackup(){
- const base=`星愿花园-备份-${localDate()}`;
+ const date=localDate();
  const blob=new Blob([JSON.stringify(safetyData(),null,2)],{type:'application/json'});
  const res=await shareOrDownloadFile({
   blob,
-  filename:`${base}.json`,
+  filename:safeAsciiFilename('star-garden-backup',date,'json'),
   mimeType:'application/json',
-  alternateFilename:`${base}.json.txt`,
+  alternateFilename:safeAsciiFilename('star-garden-backup',date,'json.txt'),
   alternateMimeType:'text/plain',
   fallbackDownload:downloadBlob
  });
@@ -1286,6 +1315,7 @@ const actions={
  'open-voucher':el=>openWishVoucher(el.dataset.id),
  'spark-voucher':el=>{triggerHaptic();triggerVoucherBurst(el.dataset.theme);},
  'save-voucher-png':el=>saveVoucherPNG(el.dataset.id),
+ 'copy-voucher-img':el=>copyVoucherImage(el.dataset.id),
  'toggle-voucher':el=>{try{const {state:next,voucher}=toggleWishFulfilled(companionBox,el.dataset.id);saveCompanion(next);playGentleChime(5);openWishVoucher(voucher.id);render();}catch(e){modalError(e);}},
  'starlight-post':()=>openStarlightPost('receive'),
  'post-tab':el=>{postTab=el.dataset.tab==='compose'?'compose':'receive';lastGeneratedCode='';lastGeneratedSummary='';postBonus=0;postIcon='💌';modal.querySelector('.modal-body').innerHTML=starlightPostMarkup();},
