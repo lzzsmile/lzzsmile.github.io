@@ -410,6 +410,149 @@ dialog:not(.celebration-dialog) .modal-error{color:var(--danger-ink)}
 .sg-switch[aria-checked="true"]{background:var(--accent)}
 .sg-switch[aria-checked="true"] span{transform:translateX(22px)}
 
+/* Special Birthday / Anniversary Banner & Growing Garden Flora */
+.sg-special-banner{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:10px 14px;margin-bottom:10px;border-radius:18px;
+ background:linear-gradient(135deg,rgba(255,208,138,.22),rgba(244,165,198,.2));
+ border:1px solid rgba(255,208,138,.45);font-size:13px;font-weight:600;color:var(--ink);
+}
+.sg-special-btn{
+ border:0;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;
+ background:var(--accent);color:var(--accent-ink);cursor:pointer;white-space:nowrap;
+}
+.sg-flora-bloom{transform-origin:center bottom;animation:sgSway 4.2s ease-in-out infinite}
+@keyframes sgSway{50%{transform:rotate(4deg)}}
+.sg-fly{animation:sgFly 3.6s ease-in-out infinite}
+.sg-fly-2{animation-delay:-1.2s}
+.sg-fly-3{animation-delay:-2.4s}
+@keyframes sgFly{50%{transform:translate(6px,-8px);opacity:.4}}
+.sg-meteor{animation:sgMeteor 7s ease-out infinite}
+@keyframes sgMeteor{0%,82%{opacity:0;transform:translate(18px,-10px)}86%{opacity:.9}94%,100%{opacity:0;transform:translate(-34px,18px)}}
+
+.sg-capsule-pill{
+ pointer-events:auto;position:relative;display:inline-flex;align-items:center;gap:4px;
+ padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);
+ background:rgba(0,0,0,.32);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+ color:#fff;font-size:12px;font-weight:600;cursor:pointer;transition:transform .16s;
+}
+.sg-capsule-pill:active{transform:scale(.95)}
+.sg-unread-dot{width:7px;height:7px;border-radius:50%;background:#ff7b9a;box-shadow:0 0 8px #ff7b9a}
+
+/* Gentle Today Mood Bar & Entry Note */
+.sg-mood-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:10px 0 4px}
+.sg-mood-chip{
+ border:1px solid var(--card-b);background:var(--card);color:var(--muted);
+ border-radius:14px;padding:7px 4px;min-height:36px;font-size:12px;font-weight:550;
+ cursor:pointer;transition:background .18s,color .18s,border-color .18s,transform .16s;
+}
+.sg-mood-chip:active{transform:scale(.96)}
+.sg-mood-chip[aria-pressed="true"]{
+ background:rgba(255,208,138,.18);border-color:var(--accent);color:var(--ink);font-weight:700;
+}
+.sg-entry-note{
+ display:block;margin-top:4px;font-style:normal;font-size:12.5px;color:var(--accent);
+ opacity:.92;overflow-wrap:anywhere;
+}
+
+/* Capsules (Open When... Letters) */
+.sg-capsules{display:grid;gap:14px}
+.sg-letter-card{
+ padding:18px;border-radius:20px;
+ background:linear-gradient(155deg,rgba(255,224,178,.16),rgba(255,255,255,.05));
+ border:1px solid rgba(255,208,138,.42);box-shadow:0 12px 30px -16px rgba(0,0,0,.5);
+ animation:sgUnfold .35s var(--ease);
+}
+@keyframes sgUnfold{from{opacity:0;transform:translateY(8px) scale(.98)}}
+.sg-letter-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:15px;color:var(--accent)}
+.sg-letter-head small{font-weight:500;font-size:12px;color:var(--muted)}
+.sg-letter-body{margin:12px 0;font-size:14.5px;line-height:1.7;color:var(--ink);white-space:pre-wrap}
+.sg-letter-sign{text-align:right;font-size:12.5px;color:var(--muted)}
+.sg-capsule-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.sg-capsule-item{
+ display:flex;align-items:center;gap:9px;text-align:left;padding:12px;border-radius:16px;
+ border:1px solid var(--card-b);background:rgba(255,255,255,.055);color:var(--ink);cursor:pointer;
+ transition:transform .16s,border-color .18s,background .18s;
+}
+.sg-capsule-item:active{transform:scale(.97)}
+.sg-capsule-item.is-open{border-color:var(--accent);background:rgba(255,208,138,.14)}
+.sg-cap-emo{font-size:20px;flex-shrink:0}
+.sg-capsule-item strong{display:block;font-size:13px;font-weight:650}
+.sg-capsule-item small{display:block;font-size:11px;color:var(--accent);margin-top:2px}
+
+/* Starlight Wish Hub & Ceremonial Wish Voucher Card */
+.sg-wish-hub{
+ padding:15px 16px;border-radius:24px;margin-bottom:14px;
+ background:linear-gradient(135deg,rgba(255,208,138,.14),rgba(143,230,210,.08));
+ border:1px solid rgba(255,208,138,.32);display:grid;gap:11px;
+}
+.sg-wish-hub-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sg-lumen-balance{font-size:24px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+.sg-lumen-balance small{font-size:12.5px;font-weight:500;color:var(--ink);margin-left:6px}
+.sg-wish-next{margin:3px 0 0;font-size:12px;color:var(--muted)}
+.sg-wish-open-btn{white-space:nowrap;border-radius:999px;padding:8px 16px;min-height:38px;font-size:13px}
+
+.sg-wish-modal{display:grid;gap:14px}
+.sg-wish-summary{
+ display:flex;justify-content:space-between;align-items:flex-end;
+ padding:14px 16px;border-radius:18px;background:rgba(255,208,138,.12);border:1px solid rgba(255,208,138,.3);
+}
+.sg-lumen-big{font-size:30px;font-weight:800;color:var(--accent);line-height:1.1;margin-top:4px}
+.sg-wish-rule{font-size:12px;color:var(--muted)}
+.sg-ms-strip{display:flex;gap:7px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.sg-ms-strip::-webkit-scrollbar{display:none}
+.sg-ms-chip{
+ flex-shrink:0;padding:5px 11px;border-radius:999px;font-size:12px;
+ border:1px solid var(--card-b);background:rgba(255,255,255,.04);color:var(--muted);
+}
+.sg-ms-chip.is-hit{border-color:rgba(255,208,138,.5);background:rgba(255,208,138,.15);color:var(--accent);font-weight:600}
+.sg-wish-form{display:grid;gap:12px}
+.sg-wish-history h3{font-size:13.5px;color:var(--muted);margin:6px 0 8px}
+.sg-wish-list{display:grid;gap:8px}
+.sg-wish-item{
+ display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;
+ padding:12px 14px;border-radius:16px;border:1px solid var(--card-b);background:rgba(255,255,255,.05);color:var(--ink);cursor:pointer;
+}
+.sg-wish-item strong{display:block;font-size:14px}
+.sg-wish-item small{display:block;font-size:11.5px;color:var(--muted);margin-top:3px}
+.sg-wish-tag{font-size:12px;color:var(--accent);white-space:nowrap;font-weight:600}
+
+.sg-voucher-wrap{display:grid;gap:14px}
+.sg-voucher{
+ padding:12px;border-radius:22px;
+ background:linear-gradient(155deg,var(--vb1),var(--vb2) 55%,var(--vb3));
+ box-shadow:0 20px 44px -18px rgba(0,0,0,.7);color:#fff;
+}
+.sg-voucher-frame{
+ border:1.5px solid var(--vborder);border-radius:16px;padding:22px 18px;
+ text-align:center;position:relative;
+ box-shadow:inset 0 0 0 4px rgba(255,255,255,.03);
+}
+.sg-voucher-crest{font-size:10.5px;letter-spacing:.18em;color:var(--vborder);font-weight:700}
+.sg-voucher-to{margin-top:8px;font-size:13px;color:var(--vaccent)}
+.sg-voucher-wish{
+ margin:18px 0;padding:22px 14px;border-radius:14px;
+ background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+ font-size:19px;font-weight:700;line-height:1.55;color:#fff;overflow-wrap:anywhere;
+}
+.sg-voucher-sign{display:inline-flex;align-items:center;gap:10px;text-align:left;margin-top:4px}
+.sg-voucher-av{width:38px;height:38px;border-radius:50%;overflow:hidden;display:grid;place-items:center;border:1.5px solid var(--vborder)}
+.sg-voucher-av .person{width:36px;height:36px}
+.sg-voucher-sign b{display:block;font-size:13px;color:var(--vaccent)}
+.sg-voucher-sign small{display:block;font-size:11px;color:rgba(255,255,255,.68);margin-top:2px}
+.sg-voucher-seal{margin-top:16px;padding-top:12px;border-top:1px dashed rgba(255,255,255,.18);font-size:12px;font-weight:700;color:var(--vborder)}
+.sg-voucher-actions{display:grid;gap:8px}
+
+/* Starlight Post (Secret Gift Code Receive & Compose) */
+.sg-post{display:grid;gap:14px}
+.sg-post-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:14px;background:rgba(0,0,0,.26)}
+.sg-post-tab{
+ border:0;border-radius:10px;padding:8px;font-size:13px;font-weight:600;
+ background:transparent;color:var(--muted);cursor:pointer;
+}
+.sg-post-tab[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.sg-post-pane{display:grid;gap:12px}
+
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }

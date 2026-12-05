@@ -71,6 +71,11 @@ export function checkIn(s,taskId,date=localDate(),note='',now=new Date(),rng=Mat
  s.entries.push(entry);s.lastInteraction=interaction;touch(s,at);return entry;
 }
 export function finishInteraction(s,entryId,now=new Date().toISOString()){const e=s.entries.find(e=>e.id===entryId);if(!e)fail('这一步已经撤销或不存在。');if(!iso(now))fail();if(!e.completedAt){e.completedAt=now;touch(s,now);}return e;}
+export function updateEntryNote(s,entryId,note='',now=new Date().toISOString()){
+ const e=s.entries.find(e=>e.id===entryId);if(!e)fail('这一步已经撤销或不存在。');
+ if(!iso(now)||!str(note,300))fail('备注请控制在 300 字以内。');
+ e.note=note.trim();touch(s,now);return e;
+}
 export function undoEntry(s,entryId,now=new Date().toISOString()){const index=s.entries.findIndex(e=>e.id===entryId);if(index<0)fail('这一步已经撤销或不存在。');if(!iso(now))fail();const [entry]=s.entries.splice(index,1);touch(s,now);return entry;}
 export function archiveTask(s,taskId,archived=true,now=new Date().toISOString()){const t=s.tasks.find(t=>t.id===taskId);if(!t||t.deletedAt||typeof archived!=='boolean')fail('这件事已删除或不存在。');if(!iso(now))fail();t.archived=archived;touch(s,now);return t;}
 // Delete only the task definition. Completed steps already contain their own

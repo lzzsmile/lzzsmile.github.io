@@ -43,3 +43,269 @@ export function createHomeCompanionSession({random=Math.random}={}){
   },
  };
 }
+
+export const COMPANION_KEY='starwish-garden:companion:v1';
+export const COMPANION_BACKUP_KEY='starwish-garden:companion:before-restore:v1';
+export const WISH_COST=100;
+
+export const BASE_MILESTONES=Object.freeze([
+ {steps:3,reward:40,icon:'🌱',title:'星芽初绽'},
+ {steps:7,reward:60,icon:'✨',title:'七日微光'},
+ {steps:15,reward:80,icon:'🌸',title:'半月繁花'},
+ {steps:25,reward:100,icon:'🦋',title:'流萤满院'},
+ {steps:40,reward:120,icon:'🌌',title:'星河入梦'},
+ {steps:60,reward:150,icon:'🌙',title:'月华相伴'},
+ {steps:85,reward:160,icon:'💫',title:'璀璨星途'},
+ {steps:100,reward:200,icon:'👑',title:'百步同心'}
+].map(Object.freeze));
+
+export const WISH_THEMES=Object.freeze({
+ 'midnight-gold':{id:'midnight-gold',label:'流金星夜',bg:['#0c1428','#1b2850','#2d224c'],border:'#f5d08a',accent:'#ffe4a3',seal:'星夜契约'},
+ 'aurora-jade':{id:'aurora-jade',label:'极光翡翠',bg:['#0d262b','#17474a','#253759'],border:'#8fe6d2',accent:'#c4fff0',seal:'极光之约'},
+ 'rose-dawn':{id:'rose-dawn',label:'玫瑰晨曦',bg:['#2c192d','#542b49','#7c4359'],border:'#ffc2d4',accent:'#ffe2ec',seal:'晨曦心愿'}
+});
+
+export const DEFAULT_CAPSULES=Object.freeze([
+ {id:'builtin-tired',icon:'🫧',title:'今天有点累',body:'辛苦啦老婆，今天什么都不想做就统统放下。瘫在沙发上或者早点钻进被窝，剩下的事交给我，我永远是你的后盾。'},
+ {id:'builtin-wronged',icon:'🌧️',title:'受委屈烦心了',body:'谁惹我家宝贝不开心了？先深呼吸一下，不管发生什么我永远无条件站你这边。等我抱抱你，带你去吃好吃的出气。'},
+ {id:'builtin-sleep',icon:'🌙',title:'翻来覆去睡不着',body:'闭上眼睛，把脑子里乱七八糟的事都关掉。想象我在旁边轻轻拍着你的背，安安心心睡吧，晚安老婆，梦里见。'},
+ {id:'builtin-praise',icon:'🌸',title:'想听夸夸了',body:'认真重申一遍：你超棒、超温柔也超可爱，能和你在一起是我最幸运的事。不管今天有没有打卡，你在我心里都是满分。'},
+ {id:'builtin-miss',icon:'💛',title:'突然有点想你',body:'巧了，我刚刚也在想你！快去微信给我发个小表情暗号，我看到马上回你～'},
+ {id:'builtin-lazy',icon:'🛋️',title:'今天只想躺平',body:'正式批准老婆今天躺平休假一天！花园里的花我帮你看着，心安理得去追剧吃零食充充电吧～'}
+].map(Object.freeze));
+
+export const DEFAULT_WHISPERS=Object.freeze([
+ '摸摸头～今天有没有好好喝水呀？',
+ '累了就歇一会儿，不用勉强自己，我一直陪着你。',
+ '今天也是最喜欢你的一天。',
+ '不管今天完成了几件小事，你都值得一个大大的拥抱。',
+ '想吃什么好吃的？攒够星光随时发心愿卡召唤我！',
+ '嘿嘿，被你戳到啦，给你比个小心心。',
+ '慢慢来就好，你的开心比什么打卡都重要。',
+ '深呼吸一下，肩膀放松～我在你身边呢。'
+]);
+
+export const MOOD_OPTIONS=Object.freeze([
+ {id:'happy',icon:'☀️',label:'开心',pose:'dance',reply:'看到你开心我也跟着开心起来啦！今天连星星都在发光～'},
+ {id:'tired',icon:'🫧',label:'有点累',pose:'hug',reply:'辛苦啦宝贝，今天一件小事都不做也没关系，去歇会儿吧，我陪着你。'},
+ {id:'hug',icon:'🫂',label:'求抱抱',pose:'hug',reply:'张开双手给你一个大大的拥抱！有什么不开心都可以丢给我。'},
+ {id:'sleep',icon:'🌙',label:'准备睡啦',pose:'normal',reply:'今天辛苦啦，放下手机盖好被子，晚安好梦，明天见～'}
+].map(Object.freeze));
+
+export function emptyCompanionState(){
+ return {version:1,anniversary:'',bonusLumens:0,customWhispers:[],customCapsules:[],openedCapsules:[],wishes:[],claimedGiftIds:[],moodDate:'',moodId:''};
+}
+
+const safeStr=(v,max)=>typeof v==='string'&&v.length<=max?v.trim():'';
+const isShortDate=v=>typeof v==='string'&&(/^\d{4}-\d{2}-\d{2}$/.test(v)||/^\d{2}-\d{2}$/.test(v));
+
+export function validateCompanionState(raw){
+ const base=emptyCompanionState();
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return base;
+ if(raw.anniversary&&isShortDate(raw.anniversary))base.anniversary=raw.anniversary;
+ if(Number.isSafeInteger(raw.bonusLumens)&&raw.bonusLumens>=0&&raw.bonusLumens<=1_000_000)base.bonusLumens=raw.bonusLumens;
+ if(Array.isArray(raw.customWhispers)){
+  base.customWhispers=raw.customWhispers.map(x=>safeStr(x,120)).filter(Boolean).slice(0,60);
+ }
+ if(Array.isArray(raw.customCapsules)){
+  base.customCapsules=raw.customCapsules.filter(c=>c&&typeof c==='object'&&safeStr(c.title,40)&&safeStr(c.body,600)).slice(0,50).map((c,i)=>({
+   id:safeStr(c.id,60)||`custom-${i}`,
+   icon:safeStr(c.icon,8)||'💌',
+   title:safeStr(c.title,40),
+   body:safeStr(c.body,600),
+   createdAt:safeStr(c.createdAt,40)||''
+  }));
+ }
+ if(Array.isArray(raw.openedCapsules)){
+  base.openedCapsules=[...new Set(raw.openedCapsules.map(x=>safeStr(x,60)).filter(Boolean))].slice(0,200);
+ }
+ if(Array.isArray(raw.wishes)){
+  base.wishes=raw.wishes.filter(w=>w&&typeof w==='object'&&safeStr(w.text,120)).slice(0,200).map((w,i)=>({
+   id:safeStr(w.id,60)||`wish-${i}`,
+   serial:safeStr(w.serial,40)||`SG-${String(i+1).padStart(2,'0')}`,
+   text:safeStr(w.text,120),
+   theme:Object.hasOwn(WISH_THEMES,w.theme)?w.theme:'midnight-gold',
+   cost:Number.isSafeInteger(w.cost)&&w.cost>=0?w.cost:WISH_COST,
+   createdAt:safeStr(w.createdAt,40)||new Date(0).toISOString(),
+   fulfilled:Boolean(w.fulfilled)
+  }));
+ }
+ if(Array.isArray(raw.claimedGiftIds)){
+  base.claimedGiftIds=[...new Set(raw.claimedGiftIds.map(x=>safeStr(x,60)).filter(Boolean))].slice(0,300);
+ }
+ if(typeof raw.moodDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(raw.moodDate))base.moodDate=raw.moodDate;
+ if(MOOD_OPTIONS.some(m=>m.id===raw.moodId))base.moodId=raw.moodId;
+ return base;
+}
+
+export function milestonesUpTo(maxSteps){
+ const list=[...BASE_MILESTONES];
+ let step=125;
+ const limit=Math.max(125,maxSteps+30);
+ while(step<=limit){
+  list.push({steps:step,reward:120,icon:'🌠',title:`第 ${step} 步星轨`});
+  step+=25;
+ }
+ return list;
+}
+
+export function starlightSummary(totalSteps=0,companionState=emptyCompanionState()){
+ const steps=Number.isSafeInteger(totalSteps)&&totalSteps>0?totalSteps:0;
+ const list=milestonesUpTo(steps);
+ let fromMilestones=0;
+ const reached=[];
+ let next=null;
+ for(const m of list){
+  if(steps>=m.steps){fromMilestones+=m.reward;reached.push(m);}
+  else if(!next)next=m;
+ }
+ const bonus=Number.isSafeInteger(companionState?.bonusLumens)&&companionState.bonusLumens>0?companionState.bonusLumens:0;
+ const earned=fromMilestones+bonus;
+ const spent=(companionState?.wishes||[]).reduce((sum,w)=>sum+(Number.isSafeInteger(w.cost)?w.cost:WISH_COST),0);
+ const available=Math.max(0,earned-spent);
+ return {steps,fromMilestones,bonus,earned,spent,available,canRedeem:available>=WISH_COST,reached,next};
+}
+
+export function newlyReachedMilestone(prevSteps,nextSteps){
+ if(!(nextSteps>prevSteps))return null;
+ const list=milestonesUpTo(nextSteps);
+ const crossed=list.filter(m=>m.steps>prevSteps&&m.steps<=nextSteps);
+ return crossed.length?crossed[crossed.length-1]:null;
+}
+
+export function redeemWishCard(companionState,input,totalSteps=0,now=new Date().toISOString()){
+ const next=validateCompanionState(companionState);
+ const text=safeStr(input?.text,100);
+ if(!text)throw Error('请先写下你想实现的愿望。');
+ const summary=starlightSummary(totalSteps,next);
+ if(summary.available<WISH_COST)throw Error(`还需要 ${WISH_COST-summary.available} 点星光才能兑换心愿卡。`);
+ const theme=Object.hasOwn(WISH_THEMES,input?.theme)?input.theme:'midnight-gold';
+ const day=String(now).slice(0,10).replaceAll('-','')||'20260101';
+ const index=String(next.wishes.length+1).padStart(2,'0');
+ const voucher={
+  id:`wish-${Date.now().toString(36)}-${index}`,
+  serial:`SG-${day}-${index}`,
+  text,
+  theme,
+  cost:WISH_COST,
+  createdAt:now,
+  fulfilled:false
+ };
+ next.wishes.unshift(voucher);
+ return {state:next,voucher};
+}
+
+export function toggleWishFulfilled(companionState,wishId){
+ const next=validateCompanionState(companionState);
+ const target=next.wishes.find(w=>w.id===wishId);
+ if(!target)throw Error('找不到这张心愿卡。');
+ target.fulfilled=!target.fulfilled;
+ return {state:next,voucher:target};
+}
+
+function toBase64Url(str){
+ const bytes=new TextEncoder().encode(str);
+ let bin='';for(const b of bytes)bin+=String.fromCharCode(b);
+ return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function fromBase64Url(token){
+ const b64=token.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((token.length+3)%4);
+ const bin=atob(b64),bytes=new Uint8Array(bin.length);
+ for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+ return new TextDecoder().decode(bytes);
+}
+
+export function encodeStarlightGift({capsuleTitle='',capsuleBody='',capsuleIcon='💌',whispers=[],bonusLumens=0,anniversary='',id}={}){
+ const cleanTitle=safeStr(capsuleTitle,40),cleanBody=safeStr(capsuleBody,600);
+ const cleanWhispers=(Array.isArray(whispers)?whispers:String(whispers||'').split('\n')).map(x=>safeStr(x,120)).filter(Boolean).slice(0,20);
+ const bonus=Number.isSafeInteger(bonusLumens)&&bonusLumens>0?Math.min(1000,bonusLumens):0;
+ const anniv=isShortDate(anniversary)?anniversary:'';
+ if(!cleanBody&&!cleanWhispers.length&&!bonus&&!anniv)throw Error('请至少填写一段悄悄话、日常台词或附赠星光。');
+ const payload={
+  v:1,
+  id:safeStr(id,40)||Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+  ...(cleanBody?{c:{t:cleanTitle||'专属来信',b:cleanBody,i:safeStr(capsuleIcon,8)||'💌'}}:{}),
+  ...(cleanWhispers.length?{w:cleanWhispers}:{}),
+  ...(bonus?{l:bonus}:{}),
+  ...(anniv?{a:anniv}:{})
+ };
+ return 'SG1:'+toBase64Url(JSON.stringify(payload));
+}
+
+export function decodeStarlightGift(rawText){
+ const match=/SG1:([A-Za-z0-9_-]{8,8000})/.exec(String(rawText||''));
+ if(!match)throw Error('没有识别到有效的星光密令（以 SG1: 开头）。');
+ let p;
+ try{p=JSON.parse(fromBase64Url(match[1]));}catch{throw Error('星光密令格式不完整，请重新复制整段内容。');}
+ if(!p||typeof p!=='object'||p.v!==1||!safeStr(p.id,60))throw Error('这份星光密令无法识别。');
+ const capsule=p.c&&typeof p.c==='object'&&safeStr(p.c.b,600)?{
+  id:'gift-'+safeStr(p.id,40),
+  icon:safeStr(p.c.i,8)||'💌',
+  title:safeStr(p.c.t,40)||'专属来信',
+  body:safeStr(p.c.b,600)
+ }:null;
+ const whispers=Array.isArray(p.w)?p.w.map(x=>safeStr(x,120)).filter(Boolean).slice(0,20):[];
+ const bonusLumens=Number.isSafeInteger(p.l)&&p.l>0?Math.min(1000,p.l):0;
+ const anniversary=isShortDate(p.a)?p.a:'';
+ if(!capsule&&!whispers.length&&!bonusLumens&&!anniversary)throw Error('这份星光密令内容为空。');
+ return {id:safeStr(p.id,60),capsule,whispers,bonusLumens,anniversary};
+}
+
+export function applyStarlightGift(companionState,rawText,now=new Date().toISOString()){
+ const gift=decodeStarlightGift(rawText);
+ const next=validateCompanionState(companionState);
+ const alreadyClaimed=next.claimedGiftIds.includes(gift.id);
+ let addedBonus=0;
+ if(!alreadyClaimed){
+  next.claimedGiftIds.push(gift.id);
+  if(gift.bonusLumens>0){next.bonusLumens+=gift.bonusLumens;addedBonus=gift.bonusLumens;}
+ }
+ if(gift.capsule&&!next.customCapsules.some(c=>c.id===gift.capsule.id)){
+  next.customCapsules.unshift({...gift.capsule,createdAt:now});
+ }
+ for(const w of gift.whispers){
+  if(!next.customWhispers.includes(w))next.customWhispers.unshift(w);
+ }
+ next.customWhispers=next.customWhispers.slice(0,60);
+ if(gift.anniversary)next.anniversary=gift.anniversary;
+ return {state:next,gift,addedBonus,alreadyClaimed};
+}
+
+export function specialDayInfo({birthday='',anniversary=''}={},today=''){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return {togetherDays:0,isBirthday:false,isAnniversary:false,banner:''};
+ const md=today.slice(5);
+ const isBirthday=Boolean(birthday&&birthday.slice(-5)===md);
+ const isAnniversary=Boolean(anniversary&&anniversary.slice(-5)===md);
+ let togetherDays=0;
+ if(/^\d{4}-\d{2}-\d{2}$/.test(anniversary)&&anniversary<=today){
+  togetherDays=Math.floor((Date.parse(today+'T12:00:00Z')-Date.parse(anniversary+'T12:00:00Z'))/86_400_000)+1;
+ }
+ const banner=isBirthday&&isAnniversary?'🎂💍 生日与纪念日双喜快乐':isBirthday?'🎂 生日快乐，愿你岁岁常欢愉':isAnniversary?`💍 纪念日快乐${togetherDays?` · 在一起第 ${togetherDays} 天`:''}`:'';
+ return {togetherDays,isBirthday,isAnniversary,banner};
+}
+
+export function gardenFloraSVG(totalSteps=0){
+ const s=Number.isSafeInteger(totalSteps)&&totalSteps>0?totalSteps:0;
+ let out='';
+ if(s>=1){
+  out+=`<g class="sg-flora-sprouts" stroke="#8fe6d2" stroke-width="1.8" fill="none" stroke-linecap="round">
+   <path d="M58 118 Q56 106 61 101 M58 111 Q51 107 52 103"/>
+   <path d="M336 112 Q338 100 333 95 M336 105 Q343 101 342 97"/>
+  </g>`;
+ }
+ if(s>=7){
+  const blooms=[[82,115,'#ffd08a'],[118,124,'#ffb7d5'],[294,120,'#9bf0dc'],[356,108,'#ffd08a']];
+  out+=blooms.map(([x,y,c],i)=>s>=7+i*3?`<g class="sg-flora-bloom" transform="translate(${x} ${y})"><path d="M0 14 Q-2 4 0 0" stroke="#6aa596" stroke-width="1.6" fill="none"/><circle r="6" fill="${c}" opacity=".26"/><circle r="2.8" fill="${c}"/><circle r="1.2" fill="#fff"/></g>`:'').join('');
+ }
+ if(s>=21){
+  out+=`<g class="sg-flora-flies" fill="#ffe799">
+   <circle class="sg-fly sg-fly-1" cx="246" cy="78" r="2.2"/>
+   <circle class="sg-fly sg-fly-2" cx="272" cy="64" r="1.8"/>
+   <circle class="sg-fly sg-fly-3" cx="142" cy="82" r="2"/>
+  </g>`;
+ }
+ if(s>=50){
+  out+=`<line class="sg-meteor" x1="310" y1="18" x2="255" y2="42" stroke="#fff6d1" stroke-width="1.5" stroke-linecap="round" opacity=".75"/>`;
+ }
+ return out;
+}

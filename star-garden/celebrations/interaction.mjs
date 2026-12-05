@@ -16,10 +16,12 @@ const HAND={
  grow:[{transform:'scale(.82)',opacity:0},{transform:'scale(1)',opacity:.9,offset:.2},{transform:'scale(.62)',opacity:.9,offset:.8},{transform:'scale(.62)',opacity:0}]
 };
 
-export function celebrationMarkup(id,entry,{replay=false,settings={},steps=1}={}){
+export function celebrationMarkup(id,entry,{replay=false,settings={},steps=1,allowNote=true,badgeText=''}={}){
  const d=SCENES[id];if(!d)return '';
  const who=esc(settings.companion||'阿星');
  const dateLabel=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric'});
+ const showNote=allowNote&&Boolean(entry?.id);
+ const recordLabel=badgeText?esc(badgeText):(replay?'已记录 · 重温':'已记录 · +1 步');
  return `<section class="celebration cele-shell" data-celebration-scene="${id}" data-growth-entry="${esc(entry?.id)}" data-mechanic="${d.mechanic}" data-mode="loading" style="--celebration-sky:${d.sky};--celebration-accent:${d.accent};--celebration-ink:${d.ink}">
   <div class="cele-stage">
    <div class="cele-flat">${fallbackArt(d,{p:0,step:0,done:false})}</div>
@@ -30,7 +32,7 @@ export function celebrationMarkup(id,entry,{replay=false,settings={},steps=1}={}
   </div>
   <header class="cele-top">
    <div class="cele-title">
-    <small class="cele-record">${replay?'已记录 · 重温':'已记录 · +1 步'}<span class="visually-hidden">，记录已保存</span></small>
+    <small class="cele-record">${recordLabel}<span class="visually-hidden">，记录已保存</span></small>
     <h3 data-celebration-title>${d.title}</h3>
     <p class="cele-task">${esc(entry?.title)}</p>
    </div>
@@ -50,6 +52,10 @@ export function celebrationMarkup(id,entry,{replay=false,settings={},steps=1}={}
     <div class="cele-says-copy"><b>${who}</b><p>${d.end}</p></div>
    </div>
    <div class="cele-meta"><span>✦ 第 ${steps} 颗星</span><span>${dateLabel} · 和${who}一起</span></div>
+   ${showNote?`<div class="cele-note-box">
+    <div class="cele-stickers" aria-label="心情贴纸">${['😊','🌸','🥳','🍵','💛'].map(s=>`<button type="button" class="cele-sticker" data-celebration="sticker" data-sticker="${s}" aria-label="贴纸 ${s}">${s}</button>`).join('')}</div>
+    <input type="text" class="cele-note-input" data-cele-note maxlength="140" value="${esc(entry?.note||'')}" placeholder="留一句今天的小心情（可选）…" aria-label="留一句今天的小心情">
+   </div>`:''}
    <div class="cele-acts">
     <button type="button" class="cele-btn-ghost" data-celebration="again">再玩一次</button>
     <button type="button" class="cele-btn-main" data-action="close" data-scene-end>收下这颗星</button>
@@ -58,7 +64,7 @@ export function celebrationMarkup(id,entry,{replay=false,settings={},steps=1}={}
  </section>`;
 }
 
-export function mountCelebration(container,{id,settings={},steps=1,sound=true,onSoundChange=()=>{},onComplete=()=>{},onFinishFocus=()=>{},onReplay=()=>{}}={}){
+export function mountCelebration(container,{id,settings={},steps=1,sound=true,onSoundChange=()=>{},onNoteChange=()=>{},onComplete=()=>{},onFinishFocus=()=>{},onReplay=()=>{}}={}){
  const d=SCENES[id],root=container?.querySelector('[data-celebration-scene]');
  if(!root||!d)return ()=>{};
  const doc=root.ownerDocument,win=doc.defaultView,abort=new AbortController(),opts={signal:abort.signal};
@@ -66,7 +72,11 @@ export function mountCelebration(container,{id,settings={},steps=1,sound=true,on
  const canvasHost=get('.cele-canvas'),flat=get('.cele-flat'),layer=get('.cele-layer');
  const hand=get('.cele-hand'),hint=get('.cele-hint'),bar=get('[data-cele-bar]');
  const endCard=get('[data-cele-end]'),soundBtn=get('[data-celebration="sound"]');
- const instantBtn=get('[data-celebration="instant"]'),closeBtn=get('[data-scene-end]');
+ const instantBtn=get('[data-celebration="instant"]'),closeBtn=get('[data-scene-end]'),noteInput=get('[data-cele-note]');
+ let lastSavedNote=noteInput?noteInput.value:'';
+ const flushNote=()=>{if(!noteInput)return;const val=noteInput.value.trim();if(val!==lastSavedNote.trim()){lastSavedNote=val;onNoteChange(val);}};
+ noteInput?.addEventListener('change',flushNote,opts);
+ noteInput?.addEventListener('blur',flushNote,opts);
  const motion=win.matchMedia?.('(prefers-reduced-motion: reduce)');
  let world,disposed=false,done=false,soundOn=Boolean(sound),timer=0;
  if(soundBtn){soundBtn.setAttribute('aria-pressed',String(soundOn));soundBtn.innerHTML=icon(soundOn?'soundOn':'soundOff');}
@@ -130,6 +140,12 @@ export function mountCelebration(container,{id,settings={},steps=1,sound=true,on
   }else if(k==='medallion'){
    const med=btn.querySelector('.sg-medallion');
    if(med){med.classList.remove('is-burst');void med.offsetWidth;med.classList.add('is-burst');}
+  }else if(k==='sticker'&&noteInput){
+   const s=btn.dataset.sticker||'';
+   if(s&&noteInput.value.length+s.length+1<=140){
+    noteInput.value=noteInput.value?`${noteInput.value} ${s}`:s;
+    flushNote();
+   }
   }
  },opts);
 
@@ -155,6 +171,7 @@ export function mountCelebration(container,{id,settings={},steps=1,sound=true,on
 
  void start();
  return ()=>{
+  flushNote();
   disposed=true;win.clearTimeout(timer);
   hand?.getAnimations?.().forEach(a=>a.cancel());
   abort.abort();world?.dispose();

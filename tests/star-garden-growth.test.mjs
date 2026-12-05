@@ -30,5 +30,7 @@ test('checkIn honors a valid preferred interaction and falls back to random othe
  assert.notEqual(e2.interaction,'letter-kite');assert.notEqual(e2.interaction,'not-a-scene');
  const e3=g.checkIn(s,c.id,'2026-11-12','',now,()=>0,null);
  assert.notEqual(e3.interaction,e2.interaction);
+ g.updateEntryNote(s,e1.id,'今天阳光很好 🌸',at);
+ assert.equal(e1.note,'今天阳光很好 🌸');
  g.validateState(s);
 });

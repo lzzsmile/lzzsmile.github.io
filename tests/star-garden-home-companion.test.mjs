@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle} from '../star-garden/home-companion.mjs';
+import {HOME_ENCOURAGEMENTS,HOME_RETURN_DELAY,pickHomeEncouragement,createHomeCompanionSession,gardenTitle,WISH_COST,emptyCompanionState,starlightSummary,newlyReachedMilestone,redeemWishCard,toggleWishFulfilled,encodeStarlightGift,applyStarlightGift,specialDayInfo,gardenFloraSVG} from '../star-garden/home-companion.mjs';
 const home={view:'today',configured:true,now:0};
 test('twelve distinct, immutable greetings only contain display text',()=>{assert.equal(HOME_ENCOURAGEMENTS.length,12);assert.equal(new Set(HOME_ENCOURAGEMENTS.map(x=>x.id)).size,12);for(const x of HOME_ENCOURAGEMENTS){assert.ok(x.text.length>=12&&x.text.length<30);assert.equal(Object.hasOwn(x,'reply'),false);assert.ok(Object.isFrozen(x));}assert.ok(Object.isFrozen(HOME_ENCOURAGEMENTS));});
 test('random choice reaches every greeting and avoids the immediately previous one',()=>{for(let i=0;i<12;i++)assert.equal(pickHomeEncouragement(null,()=>i/12).id,HOME_ENCOURAGEMENTS[i].id);for(const last of HOME_ENCOURAGEMENTS)for(const r of [0,.5,.999999,1,-1,NaN])assert.notEqual(pickHomeEncouragement(last.id,()=>r).id,last.id);});
@@ -30,4 +30,59 @@ test('active home card has no receipt action, response state or interaction styl
  assert.equal(typeof createHomeCompanionSession().receive,'undefined');
  assert.ok(app.includes('aria-label="返回星径"'));
  assert.match(app,/brand-title/);assert.match(app,/esc\(title\)/);
+});
+
+test('milestones award starlight points and wish cards redeem without reducing steps',()=>{
+ assert.equal(starlightSummary(0).available,0);
+ assert.equal(starlightSummary(3).available,40);
+ assert.equal(starlightSummary(7).available,100);
+ assert.equal(starlightSummary(7).canRedeem,true);
+ assert.equal(newlyReachedMilestone(6,7)?.title,'七日微光');
+ assert.equal(newlyReachedMilestone(7,8),null);
+ assert.equal(starlightSummary(125).reached.at(-1).steps,125);
+ assert.throws(()=>redeemWishCard(emptyCompanionState(),{text:'吃草莓蛋糕'},3,'2026-12-05T10:00:00Z'),/还需要 60 点星光/);
+ const {state:after,voucher}=redeemWishCard(emptyCompanionState(),{text:'周末去吃草莓舒芙蕾',theme:'rose-dawn'},7,'2026-12-05T10:00:00Z');
+ assert.equal(voucher.cost,WISH_COST);
+ assert.equal(voucher.serial,'SG-20261205-01');
+ assert.equal(voucher.theme,'rose-dawn');
+ assert.equal(starlightSummary(7,after).available,0);
+ const toggled=toggleWishFulfilled(after,voucher.id);
+ assert.equal(toggled.voucher.fulfilled,true);
+});
+
+test('starlight gift code encodes UTF-8 WeChat messages and claims bonus idempotently',()=>{
+ const code=encodeStarlightGift({
+  id:'gift-test-1',
+  capsuleTitle:'周五惊喜',
+  capsuleBody:'下班带你去吃火锅！',
+  capsuleIcon:'🌹',
+  whispers:['老婆今天超美','记得喝温水呀'],
+  bonusLumens:100,
+  anniversary:'2022-05-20'
+ });
+ const wechatMsg=`宝贝快拆开这封星光来信 ✨\n${code}\n爱你哟！`;
+ const first=applyStarlightGift(emptyCompanionState(),wechatMsg,'2026-12-05T12:00:00Z');
+ assert.equal(first.addedBonus,100);
+ assert.equal(first.state.bonusLumens,100);
+ assert.equal(first.state.customCapsules[0].title,'周五惊喜');
+ assert.deepEqual(first.state.customWhispers,['记得喝温水呀','老婆今天超美']);
+ assert.equal(first.state.anniversary,'2022-05-20');
+ // Pasting the same gift code a second time must not double-credit bonus starlight
+ const second=applyStarlightGift(first.state,wechatMsg,'2026-12-05T12:05:00Z');
+ assert.equal(second.alreadyClaimed,true);
+ assert.equal(second.addedBonus,0);
+ assert.equal(second.state.bonusLumens,100);
+});
+
+test('special day detection and living garden flora stages work cleanly',()=>{
+ const info=specialDayInfo({birthday:'06-18',anniversary:'2023-12-05'},'2026-12-05');
+ assert.equal(info.isAnniversary,true);
+ assert.equal(info.isBirthday,false);
+ assert.ok(info.togetherDays>1000);
+ assert.match(info.banner,/纪念日快乐/);
+ assert.equal(gardenFloraSVG(0),'');
+ assert.match(gardenFloraSVG(2),/sg-flora-sprouts/);
+ assert.match(gardenFloraSVG(10),/sg-flora-bloom/);
+ assert.match(gardenFloraSVG(25),/sg-flora-flies/);
+ assert.match(gardenFloraSVG(55),/sg-meteor/);
 });
