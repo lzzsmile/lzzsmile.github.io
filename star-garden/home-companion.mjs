@@ -474,14 +474,17 @@ export function safeAsciiFilename(prefix,token,ext){
 }
 
 export async function copyImageBlobToClipboard({
- blob,
+ blob=null,
+ blobPromise=null,
+ mimeType='image/png',
  nav=globalThis.navigator,
  ClipboardItemCtor=globalThis.ClipboardItem
 }={}){
- if(!blob||typeof nav?.clipboard?.write!=='function'||typeof ClipboardItemCtor!=='function')return false;
- const mime=blob.type||'image/png';
+ if((!blob&&!blobPromise)||typeof nav?.clipboard?.write!=='function'||typeof ClipboardItemCtor!=='function')return false;
+ const mime=blob?.type||mimeType||'image/png';
+ const promise=blobPromise?Promise.resolve(blobPromise):Promise.resolve(blob);
  try{
-  await nav.clipboard.write([new ClipboardItemCtor({[mime]:Promise.resolve(blob)})]);
+  await nav.clipboard.write([new ClipboardItemCtor({[mime]:promise})]);
   return true;
  }catch{
   return false;

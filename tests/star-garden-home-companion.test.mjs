@@ -199,7 +199,7 @@ test('dataUrlToBlob and shareOrDownloadFile support iOS Web Share with safe fall
  assert.equal(safeAsciiFilename('星光心愿卡','中文/2026','png'),'file-2026.png');
  assert.equal(safeAsciiFilename('star-garden-backup','2026-12-05','json.txt'),'star-garden-backup-2026-12-05.json.txt');
 
- // 7. Clipboard image copy wraps Blob in Promise for Safari/iOS PWA compatibility
+ // 7. Clipboard image copy wraps Blob or async Blob promise for Safari/iOS PWA compatibility
  let writtenItems=[];
  class FakeClipboardItem{constructor(map){this.map=map;}}
  const copiedOk=await copyImageBlobToClipboard({
@@ -210,5 +210,16 @@ test('dataUrlToBlob and shareOrDownloadFile support iOS Web Share with safe fall
  assert.equal(copiedOk,true);
  assert.ok(writtenItems[0].map['image/png'] instanceof Promise);
  assert.equal(await writtenItems[0].map['image/png'],pngBlob);
+ const copiedAsync=await copyImageBlobToClipboard({
+  blobPromise:Promise.resolve(pngBlob),
+  mimeType:'image/png',
+  nav:{clipboard:{write:async items=>{writtenItems=items;}}},
+  ClipboardItemCtor:FakeClipboardItem
+ });
+ assert.equal(copiedAsync,true);
+ assert.equal(await writtenItems[0].map['image/png'],pngBlob);
  assert.equal(await copyImageBlobToClipboard({blob:pngBlob,nav:{}}),false);
+ const appSource=await readFile(new URL('../star-garden/growth-app.mjs',import.meta.url),'utf8');
+ assert.equal(appSource.includes('save-voucher-png'),false);
+ assert.ok(appSource.includes('copy-voucher-img'));
 });
