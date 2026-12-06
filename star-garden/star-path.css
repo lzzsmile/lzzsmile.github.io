@@ -1015,8 +1015,28 @@ dialog:not(.celebration-dialog) .modal-error{color:var(--danger-ink)}
 }
 
 .sg-poster-preview{display:grid;gap:12px;justify-items:center}
-.sg-poster-img{width:100%;max-width:340px;height:auto;border-radius:18px;box-shadow:0 18px 42px -14px rgba(0,0,0,.65);-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
+.sg-poster-img{width:100%;max-width:340px;height:auto;object-fit:contain;border-radius:18px;box-shadow:0 18px 42px -14px rgba(0,0,0,.65);-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
 .sg-poster-tip{margin:0;font-size:12.5px;color:var(--ink-2);text-align:center;line-height:1.55}
+.sg-copy-btn{transition:transform .22s var(--spring),background .25s ease,box-shadow .25s ease,color .2s ease}
+.sg-copy-btn.is-copying{opacity:.82;transform:scale(.98)}
+.sg-copy-btn.is-copied{
+ background:linear-gradient(135deg,#5ce5b6,#2fc292)!important;
+ color:#07241b!important;
+ box-shadow:0 0 0 3px rgba(92,229,182,.26),0 12px 28px -8px rgba(47,194,146,.65)!important;
+ animation:sgCopyPop .42s var(--spring);
+}
+@keyframes sgCopyPop{
+ 0%{transform:scale(.94)}
+ 55%{transform:scale(1.03)}
+ 100%{transform:scale(1)}
+}
+.sg-copy-status{
+ display:none;margin:0;padding:8px 12px;border-radius:12px;text-align:center;
+ font-size:12.5px;font-weight:600;line-height:1.45;
+ color:#c9fff0;background:rgba(67,217,168,.16);border:1px solid rgba(92,229,182,.38);
+}
+.sg-copy-status.is-visible{display:block;animation:sgFadeUp .28s var(--ease)}
+@keyframes sgFadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}

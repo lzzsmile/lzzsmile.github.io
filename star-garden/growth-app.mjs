@@ -578,7 +578,7 @@ function openWishHouse(){
    <p class="sg-wish-mode-note">${prefs.wishTheme==='auto'?'✦ 每次兑换随机抽取 10 款限定心愿卡（不重复）':`✦ 当前心愿卡：${WISH_THEMES[prefs.wishTheme]?.icon||''} ${WISH_THEMES[prefs.wishTheme]?.label||''}`}</p>
    <button type="submit" class="button primary full-width" ${lumens.canRedeem?'':'disabled'}>${lumens.canRedeem?`消耗 ${WISH_COST} 星光 · 抽取心愿卡`:`还差 ${WISH_COST-lumens.available} 星光可兑换`}</button>
   </form>
-  ${companionBox.wishes.length?`<div class="sg-wish-history"><h3>我的心愿卡（点击查看与截图）</h3><div class="sg-wish-list">${companionBox.wishes.map(w=>`<button type="button" class="sg-wish-item ${w.fulfilled?'is-fulfilled':''}" data-action="open-voucher" data-id="${esc(w.id)}"><div><strong>${esc(w.text)}</strong><small>${esc(w.serial)} · ${w.createdAt.slice(0,10)}</small></div><span class="sg-wish-tag">${w.fulfilled?'已兑现 💛':'查看凭证 ›'}</span></button>`).join('')}</div></div>`:''}
+  ${companionBox.wishes.length?`<div class="sg-wish-history"><h3>我的心愿卡（点击查看与分享）</h3><div class="sg-wish-list">${companionBox.wishes.map(w=>`<button type="button" class="sg-wish-item ${w.fulfilled?'is-fulfilled':''}" data-action="open-voucher" data-id="${esc(w.id)}"><div><strong>${esc(w.text)}</strong><small>${WISH_THEMES[w.theme]?.label||'星光心愿卡'} · ${w.createdAt.slice(0,10)}</small></div><span class="sg-wish-tag">${w.fulfilled?'已兑现 💛':'查看凭证 ›'}</span></button>`).join('')}</div></div>`:''}
  </div>`,'wish-house');
 }
 
@@ -721,11 +721,11 @@ function voucherCardHTML(v,t){
    <blockquote class="sg-voucher-wish">${t.id==='rose-dawn'||t.id==='sakura-moon'?`“ ${esc(v.text)} ”`:`「${esc(v.text)}」`}</blockquote>
    <div class="sg-voucher-sign">
     <span class="sg-voucher-av">${companion(state.settings,'hug',{medallion:false})}</span>
-    <div><b>专属兑现人：${fromName}</b><small>${v.createdAt.slice(0,10)} · ${esc(v.serial)}</small></div>
+    <div><b>专属兑现人：${fromName}</b><small>${v.createdAt.slice(0,10)}</small></div>
    </div>
    <div class="sg-voucher-seal-wrap">
     <span class="sg-voucher-stamp" aria-hidden="true">${t.emblem}</span>
-    <span class="sg-voucher-seal">${v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭此卡微信兑现`}</span>
+    <span class="sg-voucher-seal">${v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭此卡兑换`}</span>
    </div>
   </div>
  </article>`;
@@ -737,7 +737,8 @@ function openWishVoucher(id){
  openModal('星光心愿凭证卡',`<div class="sg-voucher-wrap">
   ${voucherCardHTML(v,t)}
   <div class="sg-voucher-actions">
-   ${button('复制图片发微信','copy-voucher-img','primary full-width',`data-id="${esc(v.id)}"`)}
+   ${button('复制图片去分享','copy-voucher-img','primary full-width sg-copy-btn',`data-id="${esc(v.id)}"`)}
+   <p class="sg-copy-status" data-copy-status role="status" aria-live="polite"></p>
    <div class="modal-actions">
     ${button('返回心愿屋','wish-house','secondary')}
     ${button(v.fulfilled?'设回待兑现':'标记已兑现 💛','toggle-voucher','secondary',`data-id="${esc(v.id)}"`)}
@@ -1001,7 +1002,7 @@ async function renderVoucherCanvas(v){
 
  // Signature block with circular companion avatar (photo or illustrated)
  g.textBaseline='alphabetic';
- const signLine1=`专属兑现人：${fromName}`,signLine2=`${v.createdAt.slice(0,10)}  ·  ${v.serial}`;
+ const signLine1=`专属兑现人：${fromName}`,signLine2=v.createdAt.slice(0,10);
  g.font='600 36px -apple-system,"PingFang SC",sans-serif';const w1=g.measureText(signLine1).width;
  g.font='400 26px -apple-system,"PingFang SC",sans-serif';const w2=g.measureText(signLine2).width;
  const avR=48,gap=28,textW=Math.max(w1,w2),totalSignW=avR*2+gap+textW;
@@ -1028,20 +1029,30 @@ async function renderVoucherCanvas(v){
 
  g.textAlign='center';g.textBaseline='alphabetic';
  g.fillStyle=t.border;g.font='700 30px -apple-system,"PingFang SC",sans-serif';
- g.fillText(v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭此卡微信兑现`,W/2,1514);
+ g.fillText(v.fulfilled?'💛 心愿已甜蜜兑现':`${t.seal} · 凭此卡兑换`,W/2,1514);
  return canvas;
 }
 
 function openVoucherImagePreview(v,dataUrl){
  openModal('长按复制 / 保存心愿卡',`<div class="sg-poster-preview">
   <img class="sg-poster-img" src="${dataUrl}" alt="星光心愿凭证卡">
-  <p class="sg-poster-tip">长按上方完整心愿卡，选择「拷贝」或「存储到“照片”」后即可在微信发送</p>
+  <p class="sg-poster-tip">长按上方完整心愿卡，选择「拷贝」或「存储到“照片”」即可分享</p>
   ${button('返回凭证卡','open-voucher','secondary full-width',`data-id="${esc(v.id)}"`)}
  </div>`,'voucher-image');
 }
 
-async function copyVoucherImage(id){
+async function copyVoucherImage(id,btn){
  const v=companionBox.wishes.find(w=>w.id===id);if(!v)return;
+ triggerHaptic();
+ const statusEl=modal.querySelector('[data-copy-status]');
+ if(btn){
+  clearTimeout(Number(btn.dataset.resetTimer)||0);
+  btn.disabled=true;
+  btn.classList.remove('is-copied');
+  btn.classList.add('is-copying');
+  btn.textContent='正在生成高清图片…';
+ }
+ if(statusEl){statusEl.textContent='';statusEl.classList.remove('is-visible');}
  let renderedCanvas=null;
  const blobPromise=(async()=>{
   renderedCanvas=await renderVoucherCanvas(v);
@@ -1052,7 +1063,30 @@ async function copyVoucherImage(id){
   return b;
  })();
  const copied=await copyImageBlobToClipboard({blobPromise,mimeType:'image/png'});
- if(copied){toast('已复制高清完整心愿卡，打开微信粘贴即可发送 💛');return;}
+ if(copied){
+  playGentleChime(4);setTimeout(()=>playGentleChime(6),95);
+  triggerVoucherBurst(v.theme);
+  if(btn&&btn.isConnected){
+   btn.disabled=false;
+   btn.classList.remove('is-copying');
+   btn.classList.add('is-copied');
+   btn.textContent='✓ 已复制高清图片，快去粘贴分享吧';
+   const timer=setTimeout(()=>{
+    if(btn.isConnected){btn.classList.remove('is-copied');btn.textContent='复制图片去分享';}
+   },3200);
+   btn.dataset.resetTimer=String(timer);
+  }
+  if(statusEl&&statusEl.isConnected){
+   statusEl.textContent='✨ 完整高清心愿卡已存入剪贴板，直接粘贴即可分享';
+   statusEl.classList.add('is-visible');
+  }
+  return;
+ }
+ if(btn&&btn.isConnected){
+  btn.disabled=false;
+  btn.classList.remove('is-copying','is-copied');
+  btn.textContent='复制图片去分享';
+ }
  try{await blobPromise;}catch{}
  if(renderedCanvas)openVoucherImagePreview(v,renderedCanvas.toDataURL('image/png'));
 }
@@ -1369,7 +1403,7 @@ const actions={
  'wish-house':openWishHouse,
  'open-voucher':el=>openWishVoucher(el.dataset.id),
  'spark-voucher':el=>{triggerHaptic();triggerVoucherBurst(el.dataset.theme);},
- 'copy-voucher-img':el=>copyVoucherImage(el.dataset.id),
+ 'copy-voucher-img':el=>copyVoucherImage(el.dataset.id,el),
  'toggle-voucher':el=>{try{const {state:next,voucher}=toggleWishFulfilled(companionBox,el.dataset.id);saveCompanion(next);playGentleChime(5);openWishVoucher(voucher.id);render();}catch(e){modalError(e);}},
  'starlight-post':()=>openStarlightPost('receive'),
  'post-tab':el=>{postTab=el.dataset.tab==='compose'?'compose':'receive';lastGeneratedCode='';lastGeneratedSummary='';postBonus=0;postIcon='💌';modal.querySelector('.modal-body').innerHTML=starlightPostMarkup();},
@@ -1423,7 +1457,7 @@ document.addEventListener('submit',async event=>{
    const {state:nextComp,voucher}=redeemWishCard(companionBox,{text:data.get('wishText'),theme:chosenTheme},total,new Date().toISOString(),cryptoRandom);
    saveCompanion(nextComp);if(nextWishBag!==null)savePrefs({wishBag:nextWishBag});triggerHaptic();render();
    if(epoch===dialogEpoch)openWishVoucher(voucher.id);
-   toast(`✨ 抽中限定卡「${WISH_THEMES[voucher.theme]?.label||'星光心愿卡'}」，快截图发给那个人吧！`);
+   toast(`✨ 抽中限定卡「${WISH_THEMES[voucher.theme]?.label||'星光心愿卡'}」，快去分享吧！`);
   }else if(form.id==='gift-receive-form'){
    const {state:nextComp,gift,addedBonus,alreadyClaimed,isNewCapsule}=applyStarlightGift(companionBox,data.get('giftCode'),new Date().toISOString());
    saveCompanion(nextComp);triggerHaptic();playGentleChime(5);render();

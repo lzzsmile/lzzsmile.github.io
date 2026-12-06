@@ -221,5 +221,9 @@ test('dataUrlToBlob and shareOrDownloadFile support iOS Web Share with safe fall
  assert.equal(await copyImageBlobToClipboard({blob:pngBlob,nav:{}}),false);
  const appSource=await readFile(new URL('../star-garden/growth-app.mjs',import.meta.url),'utf8');
  assert.equal(appSource.includes('save-voucher-png'),false);
+ assert.equal(appSource.includes('凭此卡微信兑现'),false);
+ assert.equal(appSource.includes('复制图片发微信'),false);
  assert.ok(appSource.includes('copy-voucher-img'));
+ assert.ok(appSource.includes('复制图片去分享'));
+ assert.ok(appSource.includes('凭此卡兑换'));
 });
